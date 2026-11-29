@@ -387,6 +387,13 @@ test("Authorized owner can create and update VpnAccount including payment promis
     aliceDb.collection(`users/${ALICE_UID}/vpnAccounts`).doc("vpn_tagged").set({
       ...validVpn(ALICE_UID),
       statusTag: "Paga fin de mes",
+      referredBy: "Juan Pérez",
+    })
+  );
+  await assertFails(
+    ref.update({
+      referredBy: "R".repeat(81),
+      updatedAt: pastTimestamp(),
     })
   );
 });

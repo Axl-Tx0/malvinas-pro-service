@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -236,8 +237,9 @@ fun VpnEditorSheet(
   existing: VpnAccount?,
   defaultProfile: ProfileType,
   savedPlans: List<ServicePlan> = emptyList(),
+  existingClients: List<VpnAccount> = emptyList(),
   onManagePlans: () -> Unit = {},
-  onSave: (ProfileType, String, String, String, String, Double, Long, Boolean, Boolean, Long, String, String, String) -> Unit,
+  onSave: (ProfileType, String, String, String, String, Double, Long, Boolean, Boolean, Long, String, String, String, String) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -272,6 +274,7 @@ fun VpnEditorSheet(
   }
   var promiseNote by remember { mutableStateOf(existing?.paymentPromiseNote ?: "") }
   var statusTag by remember { mutableStateOf(existing?.statusTag ?: "") }
+  var referredBy by remember { mutableStateOf(existing?.referredBy ?: "") }
   var notes by remember { mutableStateOf(existing?.notes ?: "") }
   var showDatePicker by remember { mutableStateOf(false) }
   var showPromiseDatePicker by remember { mutableStateOf(false) }
@@ -567,6 +570,68 @@ fun VpnEditorSheet(
         )
       }
 
+      val referrerSuggestions =
+        remember(existingClients, referredBy, existing?.id) {
+          val normInput = Formatters.normalizeForSearch(referredBy)
+          existingClients
+            .asSequence()
+            .filter { candidate ->
+              candidate.id != existing?.id && candidate.clientName.isNotBlank()
+            }
+            .filter { candidate ->
+              normInput.isBlank() ||
+                Formatters.normalizeForSearch(candidate.clientName).contains(normInput) ||
+                Formatters.normalizeForSearch(candidate.vpnUsername).contains(normInput)
+            }
+            .filterNot { candidate -> candidate.clientName.equals(referredBy.trim(), ignoreCase = true) }
+            .take(6)
+            .toList()
+        }
+
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        OutlinedTextField(
+          value = referredBy,
+          onValueChange = { referredBy = it.take(80) },
+          label = { Text("Referido por (opcional)") },
+          placeholder = { Text("¿Quién lo recomendó? Ej. Juan Pérez") },
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Filled.PersonAddAlt1,
+              contentDescription = null,
+            )
+          },
+          trailingIcon = {
+            if (referredBy.isNotEmpty()) {
+              IconButton(onClick = { referredBy = "" }) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = "Quitar referente",
+                )
+              }
+            }
+          },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("vpn_referred_by_input"),
+        )
+        if (referrerSuggestions.isNotEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            referrerSuggestions.forEach { candidate ->
+              AssistChip(
+                onClick = { referredBy = candidate.clientName },
+                label = { Text(candidate.clientName) },
+                modifier = Modifier.testTag("vpn_referrer_chip_${candidate.id}"),
+              )
+            }
+          }
+        }
+      }
+
       OutlinedTextField(
         value = notes,
         onValueChange = { notes = it.take(300) },
@@ -612,6 +677,7 @@ fun VpnEditorSheet(
                   if (!isPaid && hasPaymentPromise) promiseMillis else 0L,
                   if (!isPaid && hasPaymentPromise) promiseNote.trim() else "",
                   statusTag.trim().take(40),
+                  referredBy.trim().take(80),
                   notes.trim(),
                 )
             }

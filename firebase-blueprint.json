@@ -193,6 +193,10 @@
           "type": "string",
           "description": "Optional quick status tag (e.g. VIP, Debe saldo, Paga fin de mes), up to 40 characters."
         },
+        "referredBy": {
+          "type": "string",
+          "description": "Optional referrer client name or username for referral tracking, up to 80 characters."
+        },
         "notes": {
           "type": "string",
           "description": "Optional notes."

@@ -61,6 +61,7 @@ data class VpnAccount(
   val paymentPromiseMillis: Long = 0L,
   val paymentPromiseNote: String = "",
   val statusTag: String = "",
+  val referredBy: String = "",
   val notes: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,

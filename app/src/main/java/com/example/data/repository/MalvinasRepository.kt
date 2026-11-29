@@ -180,6 +180,7 @@ class MalvinasRepository(
         "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
         "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
         "statusTag" to vpn.statusTag.trim().take(40),
+        "referredBy" to vpn.referredBy.trim().take(80),
         "notes" to vpn.notes.trim().take(300),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
@@ -213,6 +214,7 @@ class MalvinasRepository(
         "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
         "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
         "statusTag" to vpn.statusTag.trim().take(40),
+        "referredBy" to vpn.referredBy.trim().take(80),
         "notes" to vpn.notes.trim().take(300),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
@@ -276,6 +278,34 @@ class MalvinasRepository(
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.UPDATE, vpnRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun grantReferralBonusDays(
+    vpn: VpnAccount,
+    newExpirationMillis: Long,
+  ): Result<Unit> {
+    val uid = requireUserId()
+    require(vpn.id.isNotBlank()) { "El ID del cliente es requerido." }
+    val docRef = db.collection("users").document(uid).collection("vpnAccounts").document(vpn.id)
+    return try {
+      docRef
+        .update(
+          mapOf(
+            "expirationMillis" to newExpirationMillis.coerceAtLeast(0L),
+            "isPaid" to true,
+            "paymentPromiseMillis" to 0L,
+            "paymentPromiseNote" to "",
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        )
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docRef.path, auth)
       Result.failure(e)
     }
   }
@@ -366,6 +396,7 @@ class MalvinasRepository(
               "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
               "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
               "statusTag" to vpn.statusTag.trim().take(40),
+              "referredBy" to vpn.referredBy.trim().take(80),
               "notes" to vpn.notes.trim().take(300),
               "createdAt" to FieldValue.serverTimestamp(),
               "updatedAt" to FieldValue.serverTimestamp(),
@@ -911,6 +942,7 @@ class MalvinasRepository(
                 "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
                 "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
                 "statusTag" to vpn.statusTag.trim().take(40),
+                "referredBy" to vpn.referredBy.trim().take(80),
                 "notes" to vpn.notes.trim().take(300),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),

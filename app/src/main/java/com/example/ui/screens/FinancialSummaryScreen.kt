@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +64,7 @@ import com.example.ui.viewmodel.MonthlyChartPoint
 import com.example.util.FinancialExportRequest
 import com.example.util.Formatters
 
+@Immutable
 private data class CategoryBreakdown(
   val name: String,
   val amount: Double,
@@ -110,13 +112,15 @@ fun FinancialSummaryScreen(
     remember(scopedTransactions) {
       buildCategoryBreakdown(scopedTransactions).take(6)
     }
+  val reversedDisplayedPoints =
+    remember(displayedPoints) { displayedPoints.reversed() }
 
   LazyColumn(
     modifier = modifier.fillMaxSize().testTag("financial_summary_screen"),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    item {
+    item(key = "header", contentType = "header") {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
           text = "Resumen financiero",
@@ -131,7 +135,7 @@ fun FinancialSummaryScreen(
       }
     }
 
-    item {
+    item(key = "range_chips", contentType = "filters") {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -151,7 +155,7 @@ fun FinancialSummaryScreen(
       }
     }
 
-    item {
+    item(key = "period_totals", contentType = "totals") {
       PeriodTotalsCard(
         monthsCount = monthsCount,
         totalIncome = totalIncome,
@@ -160,7 +164,7 @@ fun FinancialSummaryScreen(
       )
     }
 
-    item {
+    item(key = "export_balance", contentType = "export") {
       val exportRequest =
         remember(data.settings.businessName, monthsCount, scopedTransactions, displayedPoints) {
           FinancialExportRequest(
@@ -180,7 +184,7 @@ fun FinancialSummaryScreen(
     }
 
     if (!hasAnyActivity) {
-      item {
+      item(key = "empty_chart", contentType = "empty") {
         EmptyFinancialChartCard(
           scopeLabel = "Servicios Premium",
           monthsCount = monthsCount,
@@ -188,7 +192,7 @@ fun FinancialSummaryScreen(
         )
       }
     } else {
-      item {
+      item(key = "monthly_chart", contentType = "chart") {
         MonthlyIncomeExpenseChartCard(
           points = displayedPoints,
           selectedMonthKey = inspectedMonthKey,
@@ -197,12 +201,12 @@ fun FinancialSummaryScreen(
       }
 
       if (topCategories.isNotEmpty()) {
-        item {
+        item(key = "category_breakdown", contentType = "categories") {
           CategoryBreakdownCard(categories = topCategories)
         }
       }
 
-      item {
+      item(key = "monthly_detail_header", contentType = "section_header") {
         Row(
           modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
@@ -221,7 +225,11 @@ fun FinancialSummaryScreen(
         }
       }
 
-      items(displayedPoints.reversed(), key = { it.monthKey }) { point ->
+      items(
+        items = reversedDisplayedPoints,
+        key = { it.monthKey },
+        contentType = { "month_row" },
+      ) { point ->
         MonthlyDetailRowCard(
           point = point,
           isSelected = point.monthKey == inspectedMonthKey,

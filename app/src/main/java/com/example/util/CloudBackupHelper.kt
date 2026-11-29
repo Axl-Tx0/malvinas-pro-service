@@ -90,6 +90,7 @@ object CloudBackupHelper {
           put("paymentPromiseMillis", vpn.paymentPromiseMillis)
           put("paymentPromiseNote", vpn.paymentPromiseNote)
           put("statusTag", vpn.statusTag)
+          put("referredBy", vpn.referredBy)
           put("notes", vpn.notes)
         }
       )
@@ -222,6 +223,7 @@ object CloudBackupHelper {
             paymentPromiseMillis = obj.optLong("paymentPromiseMillis", 0L).coerceAtLeast(0L),
             paymentPromiseNote = obj.optString("paymentPromiseNote", "").trim().take(160),
             statusTag = obj.optString("statusTag", "").trim().take(40),
+            referredBy = obj.optString("referredBy", "").trim().take(80),
             notes = obj.optString("notes", "").trim().take(300),
           )
         )

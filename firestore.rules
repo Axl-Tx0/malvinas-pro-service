@@ -121,6 +121,7 @@ service cloud.firestore {
              (!('paymentPromiseMillis' in data) || (data.paymentPromiseMillis is int && data.paymentPromiseMillis >= 0)) &&
              (!('paymentPromiseNote' in data) || (data.paymentPromiseNote is string && data.paymentPromiseNote.size() <= 160)) &&
              (!('statusTag' in data) || (data.statusTag is string && data.statusTag.size() <= 40)) &&
+             (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 80)) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
     }
 
@@ -494,7 +495,7 @@ service cloud.firestore {
                            'userId', 'profileType', 'clientName', 'clientPhone', 'vpnUsername', 'planName',
                            'amountToCharge', 'expirationMillis', 'isPaid',
                            'notifyOneDayBefore', 'paymentPromiseMillis', 'paymentPromiseNote',
-                           'statusTag', 'notes', 'createdAt', 'updatedAt'
+                           'statusTag', 'referredBy', 'notes', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
@@ -510,7 +511,7 @@ service cloud.firestore {
                            'profileType', 'clientName', 'clientPhone', 'vpnUsername', 'planName',
                            'amountToCharge', 'expirationMillis', 'isPaid',
                            'notifyOneDayBefore', 'paymentPromiseMillis', 'paymentPromiseNote',
-                           'statusTag', 'notes', 'updatedAt'
+                           'statusTag', 'referredBy', 'notes', 'updatedAt'
                          ]);
 
         allow delete: if isActiveOwner(userId) && isValidId(vpnId);

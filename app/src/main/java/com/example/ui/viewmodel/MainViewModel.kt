@@ -19,6 +19,7 @@ import com.example.util.Formatters
 import com.example.util.PaymentReceiptData
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,6 +62,7 @@ data class MonthlySummary(
   val vpnPromiseCount: Int = 0,
   val vpnPromiseDueTodayCount: Int = 0,
   val vpnPendingAmount: Double = 0.0,
+  val vpnReferredCount: Int = 0,
   val resellerCount: Int = 0,
   val resellerDueSoonCount: Int = 0,
   val totalResellerCredits: Long = 0L,
@@ -195,50 +198,68 @@ class MainViewModel(
             userSettingsUi is UiState.Success
         ) {
           val profileAllTx = txUi.data
-          val profileTx = profileAllTx.filter { it.monthKey == monthKey }
           val profileVpns = vpnUi.data
           val profileResellers = resellersUi.data
+          val startOfToday = Formatters.startOfLocalDayMillis()
 
-          val income =
-            profileTx
-              .filter { it.type == TransactionType.INCOME.id }
-              .sumOf { it.amount }
-          val expenses =
-            profileTx
-              .filter { it.type == TransactionType.EXPENSE.id }
-              .sumOf { it.amount }
+          val profileTx = ArrayList<FinancialTransaction>()
+          var income = 0.0
+          var expenses = 0.0
+          for (tx in profileAllTx) {
+            if (tx.monthKey == monthKey) {
+              profileTx.add(tx)
+              if (tx.type == TransactionType.INCOME.id) {
+                income += tx.amount
+              } else if (tx.type == TransactionType.EXPENSE.id) {
+                expenses += tx.amount
+              }
+            }
+          }
 
-          val vpnPaidCount = profileVpns.count { it.isPaid }
-          val vpnUnpaidCount = profileVpns.count { !it.isPaid }
-          val vpnDueSoonCount =
-            profileVpns.count { vpn ->
-              !vpn.isPaid && Formatters.daysUntilLocalDay(vpn.expirationMillis) <= 1
+          var vpnPaidCount = 0
+          var vpnUnpaidCount = 0
+          var vpnDueSoonCount = 0
+          var vpnPromiseCount = 0
+          var vpnPromiseDueTodayCount = 0
+          var vpnPendingAmount = 0.0
+          var vpnReferredCount = 0
+          for (vpn in profileVpns) {
+            if (vpn.referredBy.isNotBlank()) vpnReferredCount++
+            if (vpn.isPaid) {
+              vpnPaidCount++
+            } else {
+              vpnUnpaidCount++
+              vpnPendingAmount += vpn.amountToCharge
+              if (Formatters.daysUntilLocalDayFromStart(vpn.expirationMillis, startOfToday) <= 1) {
+                vpnDueSoonCount++
+              }
+              if (vpn.paymentPromiseMillis > 0L) {
+                vpnPromiseCount++
+                if (Formatters.daysUntilLocalDayFromStart(vpn.paymentPromiseMillis, startOfToday) <= 0) {
+                  vpnPromiseDueTodayCount++
+                }
+              }
             }
-          val vpnPromiseCount = profileVpns.count { !it.isPaid && it.paymentPromiseMillis > 0L }
-          val vpnPromiseDueTodayCount =
-            profileVpns.count { vpn ->
-              !vpn.isPaid &&
-                vpn.paymentPromiseMillis > 0L &&
-                Formatters.daysUntilLocalDay(vpn.paymentPromiseMillis) <= 0
-            }
-          val vpnPendingAmount = profileVpns.filterNot { it.isPaid }.sumOf { it.amountToCharge }
-          val totalResellerCredits = profileResellers.sumOf { it.creditsCount.coerceAtLeast(0L) }
-          val totalResellerAmount = profileResellers.sumOf { it.computedTotal }
-          val resellerDueSoonCount =
-            profileResellers.count { reseller ->
+          }
+
+          var totalResellerCredits = 0L
+          var totalResellerAmount = 0.0
+          var resellerDueSoonCount = 0
+          for (reseller in profileResellers) {
+            totalResellerCredits += reseller.creditsCount.coerceAtLeast(0L)
+            totalResellerAmount += reseller.computedTotal
+            if (
               reseller.expirationMillis > 0L &&
-                Formatters.daysUntilLocalDay(reseller.expirationMillis) <= 3
+                Formatters.daysUntilLocalDayFromStart(reseller.expirationMillis, startOfToday) <= 3
+            ) {
+              resellerDueSoonCount++
             }
+          }
 
-          val profileHistory =
+          // Compute monthly history once (profileAllTx === txUi.data) instead of twice
+          val monthlyHistory =
             buildMonthlyHistory(
               transactions = profileAllTx,
-              endMonthKey = monthKey,
-              monthsCount = HISTORY_MONTHS_COUNT,
-            )
-          val combinedHistory =
-            buildMonthlyHistory(
-              transactions = txUi.data,
               endMonthKey = monthKey,
               monthsCount = HISTORY_MONTHS_COUNT,
             )
@@ -249,8 +270,8 @@ class MainViewModel(
               selectedMonthKey = monthKey,
               transactions = profileTx,
               allTransactions = txUi.data,
-              profileMonthlyHistory = profileHistory,
-              combinedMonthlyHistory = combinedHistory,
+              profileMonthlyHistory = monthlyHistory,
+              combinedMonthlyHistory = monthlyHistory,
               vpnAccounts = profileVpns,
               allVpnAccounts = vpnUi.data,
               resellers = profileResellers,
@@ -267,6 +288,7 @@ class MainViewModel(
                   vpnPromiseCount = vpnPromiseCount,
                   vpnPromiseDueTodayCount = vpnPromiseDueTodayCount,
                   vpnPendingAmount = vpnPendingAmount,
+                  vpnReferredCount = vpnReferredCount,
                   resellerCount = profileResellers.size,
                   resellerDueSoonCount = resellerDueSoonCount,
                   totalResellerCredits = totalResellerCredits,
@@ -279,6 +301,7 @@ class MainViewModel(
           UiState.Loading
         }
       }
+      .flowOn(Dispatchers.Default)
       .stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -375,11 +398,13 @@ class MainViewModel(
     paymentPromiseMillis: Long = 0L,
     paymentPromiseNote: String = "",
     statusTag: String = "",
+    referredBy: String = "",
     notes: String,
   ) {
     val sanitizedPromiseMillis = if (isPaid) 0L else paymentPromiseMillis.coerceAtLeast(0L)
     val sanitizedPromiseNote = if (sanitizedPromiseMillis > 0L) paymentPromiseNote else ""
     val sanitizedTag = statusTag.trim().take(40)
+    val sanitizedReferredBy = referredBy.trim().take(80)
     viewModelScope.launch {
       val result =
         if (existing == null) {
@@ -398,6 +423,7 @@ class MainViewModel(
               paymentPromiseMillis = sanitizedPromiseMillis,
               paymentPromiseNote = sanitizedPromiseNote,
               statusTag = sanitizedTag,
+              referredBy = sanitizedReferredBy,
               notes = notes,
             )
           )
@@ -416,6 +442,7 @@ class MainViewModel(
               paymentPromiseMillis = sanitizedPromiseMillis,
               paymentPromiseNote = sanitizedPromiseNote,
               statusTag = sanitizedTag,
+              referredBy = sanitizedReferredBy,
               notes = notes,
             )
           )
@@ -502,6 +529,27 @@ class MainViewModel(
         onReceiptReady?.invoke(buildVpnReceipt(vpn, nextExp))
       } else {
         _snackbarEvents.tryEmit("Error al renovar cliente")
+      }
+    }
+  }
+
+  fun grantReferralBonusDays(
+    vpn: VpnAccount,
+    bonusDays: Int,
+    onGranted: ((Long) -> Unit)? = null,
+  ) {
+    val safeDays = bonusDays.coerceIn(1, 365)
+    val base = maxOf(vpn.expirationMillis, System.currentTimeMillis())
+    val nextExp = Formatters.addDaysLocalNoon(base, safeDays)
+    viewModelScope.launch {
+      val result = repository.grantReferralBonusDays(vpn, nextExp)
+      if (result.isSuccess) {
+        _snackbarEvents.tryEmit(
+          "Premio acreditado a ${vpn.clientName}: +$safeDays días gratis (vence ${Formatters.formatDate(nextExp)})"
+        )
+        onGranted?.invoke(nextExp)
+      } else {
+        _snackbarEvents.tryEmit("No se pudieron acreditar los días de premio")
       }
     }
   }

@@ -319,6 +319,47 @@ object WhatsAppHelper {
       false
     }
   }
+
+  /**
+   * Shares a text broadcast directly to WhatsApp (letting the user pick their group)
+   * without URL query-string length limits, falling back to WhatsApp Business or the Android share sheet.
+   */
+  fun shareToWhatsAppGroup(
+    context: Context,
+    message: String,
+  ): Boolean {
+    val packages = listOf("com.whatsapp", "com.whatsapp.w4b")
+    for (pkg in packages) {
+      val directIntent =
+        Intent(Intent.ACTION_SEND).apply {
+          type = "text/plain"
+          putExtra(Intent.EXTRA_TEXT, message)
+          setPackage(pkg)
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      try {
+        context.startActivity(directIntent)
+        return true
+      } catch (_: ActivityNotFoundException) {
+        // Try next installed WhatsApp variant
+      }
+    }
+    return try {
+      val shareIntent =
+        Intent(Intent.ACTION_SEND).apply {
+          type = "text/plain"
+          putExtra(Intent.EXTRA_TEXT, message)
+        }
+      val chooser =
+        Intent.createChooser(shareIntent, "Enviar al grupo").apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      context.startActivity(chooser)
+      true
+    } catch (_: ActivityNotFoundException) {
+      false
+    }
+  }
 }
 
 data class PaymentReceiptData(

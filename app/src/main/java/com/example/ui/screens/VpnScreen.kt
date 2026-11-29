@@ -34,9 +34,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Label
@@ -150,6 +152,8 @@ internal fun buildVpnSearchBlob(vpn: VpnAccount): String =
       append(' ')
       append(vpn.statusTag)
       append(' ')
+      append(vpn.referredBy)
+      append(' ')
       append(vpn.notes)
       append(' ')
       append(vpn.paymentPromiseNote)
@@ -195,6 +199,8 @@ fun VpnScreen(
   onShowReceipt: (VpnAccount) -> Unit = {},
   onSendPaymentInfo: (VpnAccount) -> Unit = {},
   onOpenHistory: (VpnAccount) -> Unit = {},
+  onOpenGroupBroadcast: () -> Unit = {},
+  onOpenReferrals: () -> Unit = {},
   onExportClientsCsv: () -> Unit = {},
   onImportClientsCsv: () -> Unit = {},
   modifier: Modifier = Modifier,
@@ -261,6 +267,10 @@ fun VpnScreen(
             if (vpn.clientPhone.isNotBlank()) {
               append(" · ")
               append(vpn.clientPhone)
+            }
+            if (vpn.referredBy.isNotBlank()) {
+              append(" · Ref: ")
+              append(vpn.referredBy.trim())
             }
           }
 
@@ -741,28 +751,87 @@ fun VpnScreen(
         }
       }
 
-      if (!isSearching && data.summary.vpnUnpaidCount > 0) {
-        item(key = "quick_collection", contentType = "action") {
-          FilledTonalButton(
-            onClick = onOpenQuickCollection,
-            modifier = Modifier.fillMaxWidth().testTag("vpn_open_quick_collection_button"),
-            shape = RoundedCornerShape(12.dp),
-            colors =
-              ButtonDefaults.filledTonalButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-              ),
+      if (!isSearching) {
+        item(key = "quick_actions_row", contentType = "action") {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Icon(
-              imageVector = Icons.Filled.RocketLaunch,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Cola rápida de cobranza · ${data.summary.vpnUnpaidCount} pendiente(s)",
-              fontWeight = FontWeight.SemiBold,
-            )
+            FilledTonalButton(
+              onClick = onOpenGroupBroadcast,
+              modifier = Modifier.testTag("vpn_open_group_broadcast_button"),
+              shape = RoundedCornerShape(12.dp),
+              contentPadding = VpnCompactButtonPadding,
+              colors =
+                ButtonDefaults.filledTonalButtonColors(
+                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Groups,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Grupo",
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+              )
+            }
+
+            FilledTonalButton(
+              onClick = onOpenReferrals,
+              modifier = Modifier.testTag("vpn_open_referrals_button"),
+              shape = RoundedCornerShape(12.dp),
+              contentPadding = VpnCompactButtonPadding,
+              colors =
+                ButtonDefaults.filledTonalButtonColors(
+                  containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                  contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                ),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.EmojiEvents,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text =
+                  if (data.summary.vpnReferredCount > 0) "Referidos (${data.summary.vpnReferredCount})"
+                  else "Referidos",
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+              )
+            }
+
+            if (data.summary.vpnUnpaidCount > 0) {
+              FilledTonalButton(
+                onClick = onOpenQuickCollection,
+                modifier = Modifier.testTag("vpn_open_quick_collection_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = VpnCompactButtonPadding,
+                colors =
+                  ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                  ),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.RocketLaunch,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Cobranza (${data.summary.vpnUnpaidCount})",
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                )
+              }
+            }
           }
         }
       }

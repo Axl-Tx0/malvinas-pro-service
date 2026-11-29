@@ -45,7 +45,7 @@ object ClientCsvHelper {
     val sb = StringBuilder(accounts.size * 96 + 128)
     // UTF-8 BOM so Microsoft Excel on Windows/Android opens accents correctly
     sb.append('\uFEFF')
-    sb.appendLine("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Notas")
+    sb.appendLine("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Referido por;Notas")
     accounts.forEach { vpn ->
       val amountText = String.format(Locale.US, "%.2f", vpn.amountToCharge.coerceAtLeast(0.0))
       val expText =
@@ -59,6 +59,7 @@ object ClientCsvHelper {
       sb.append(expText).append(';')
       sb.append(paidText).append(';')
       sb.append(escapeCsvCell(vpn.statusTag)).append(';')
+      sb.append(escapeCsvCell(vpn.referredBy)).append(';')
       sb.appendLine(escapeCsvCell(vpn.notes))
     }
     return sb.toString()
@@ -152,6 +153,7 @@ object ClientCsvHelper {
         parseExpirationMillis(cellAt(cells, columns.expirationIdx)) ?: fallbackExpiration
       val isPaid = parsePaidFlag(cellAt(cells, columns.paidIdx))
       val statusTag = cellAt(cells, columns.tagIdx).take(40)
+      val referredBy = cellAt(cells, columns.referredByIdx).take(80)
       val notes = cellAt(cells, columns.notesIdx).take(300)
 
       accounts.add(
@@ -166,6 +168,7 @@ object ClientCsvHelper {
           isPaid = isPaid,
           notifyOneDayBefore = true,
           statusTag = statusTag,
+          referredBy = referredBy,
           notes = notes,
         )
       )
@@ -187,6 +190,7 @@ object ClientCsvHelper {
     val expirationIdx: Int,
     val paidIdx: Int,
     val tagIdx: Int,
+    val referredByIdx: Int,
     val notesIdx: Int,
   )
 
@@ -200,7 +204,8 @@ object ClientCsvHelper {
       expirationIdx = 5,
       paidIdx = 6,
       tagIdx = 7,
-      notesIdx = 8,
+      referredByIdx = 8,
+      notesIdx = 9,
     )
 
   private fun mapHeaders(headers: List<String>): CsvColumnMap? {
@@ -239,6 +244,10 @@ object ClientCsvHelper {
       normalized.indexOfFirst { h ->
         h.contains("etiquet") || h == "tag" || h == "statustag" || h == "categoria"
       }
+    val referredByIdx =
+      normalized.indexOfFirst { h ->
+        h.contains("referid") || h.contains("recomend") || h.contains("invitad") || h == "referredby"
+      }
     val notesIdx =
       normalized.indexOfFirst { h ->
         h.contains("nota") || h == "notes" || h.contains("observ") || h.contains("coment")
@@ -253,6 +262,7 @@ object ClientCsvHelper {
       expirationIdx = expirationIdx,
       paidIdx = paidIdx,
       tagIdx = tagIdx,
+      referredByIdx = referredByIdx,
       notesIdx = notesIdx,
     )
   }

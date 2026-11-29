@@ -113,12 +113,14 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.AccountAndNotificationDialog
 import com.example.ui.components.AlbicelesteRibbonStripe
 import com.example.ui.components.ClientPaymentHistoryDialog
+import com.example.ui.components.GroupBroadcastDialog
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PaymentDetailsDialog
 import com.example.ui.components.PaymentDetailsTarget
 import com.example.ui.components.PaymentPromiseSheet
 import com.example.ui.components.PaymentReceiptDialog
 import com.example.ui.components.QuickCollectionDialog
+import com.example.ui.components.ReferralsRankingDialog
 import com.example.ui.components.ResellerEditorSheet
 import com.example.ui.components.ServicePlansManagerDialog
 import com.example.ui.components.TransactionEditorSheet
@@ -143,6 +145,7 @@ import com.example.util.Formatters
 import com.example.util.GitHubReleaseUpdater
 import com.example.util.GitHubUpdateUiState
 import com.example.util.PaymentReceiptData
+import com.example.util.ReferralHelper
 import com.example.util.WhatsAppHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -212,6 +215,13 @@ private sealed interface DeleteTarget {
 
   data class ResellerItem(val item: Reseller) : DeleteTarget
 }
+
+private data class ReferralRewardThanks(
+  val referrer: VpnAccount,
+  val bonusDays: Int,
+  val newExpirationMillis: Long,
+  val totalReferred: Int,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -442,12 +452,42 @@ fun MainAppScaffold(
     }
   }
 
-  // Sync 1-day-before VPN local alarms whenever VPN accounts or settings update
+  // Sync 1-day-before VPN local alarms off the Main Thread only when alarm-relevant fields change
   val currentSettings = (dashboardUi as? UiState.Success)?.data?.settings ?: UserSettings()
   val allVpns = (dashboardUi as? UiState.Success)?.data?.allVpnAccounts.orEmpty()
-  LaunchedEffect(allVpns, currentSettings) {
-    if (allVpns.isNotEmpty()) {
-      VpnNotificationManager.syncReminders(context, allVpns, currentSettings)
+  val alarmSyncSignature =
+    remember(
+      allVpns,
+      currentSettings.reminderHour,
+      currentSettings.businessName,
+      currentSettings.whatsappVpnTemplate,
+      currentSettings.defaultCountryCode,
+    ) {
+      if (allVpns.isEmpty()) {
+        ""
+      } else {
+        buildString(allVpns.size * 40) {
+          append(currentSettings.reminderHour).append('|')
+          append(currentSettings.businessName.hashCode()).append('|')
+          append(currentSettings.whatsappVpnTemplate.hashCode()).append('|')
+          append(currentSettings.defaultCountryCode).append(';')
+          for (v in allVpns) {
+            append(v.id).append(':')
+            append(v.isPaid).append(':')
+            append(v.expirationMillis).append(':')
+            append(v.notifyOneDayBefore).append(':')
+            append(v.paymentPromiseMillis).append(':')
+            append(v.clientName.hashCode()).append(':')
+            append(v.amountToCharge.toBits()).append(';')
+          }
+        }
+      }
+    }
+  LaunchedEffect(alarmSyncSignature) {
+    if (allVpns.isNotEmpty() && alarmSyncSignature.isNotBlank()) {
+      withContext(Dispatchers.Default) {
+        VpnNotificationManager.syncReminders(context, allVpns, currentSettings)
+      }
     }
   }
 
@@ -533,6 +573,9 @@ fun MainAppScaffold(
   var showPlansManager by remember { mutableStateOf(false) }
   var plansManagerInitialTarget by remember { mutableStateOf(ServicePlan.TARGET_CLIENT) }
   var showQuickCollection by remember { mutableStateOf(false) }
+  var showGroupBroadcastDialog by remember { mutableStateOf(false) }
+  var showReferralsDialog by remember { mutableStateOf(false) }
+  var pendingReferralThanks by remember { mutableStateOf<ReferralRewardThanks?>(null) }
 
   val summary = (dashboardUi as? UiState.Success)?.data?.summary
   val vpnDueBadgeCount = (summary?.vpnDueSoonCount ?: 0) + (summary?.vpnPromiseDueTodayCount ?: 0)
@@ -927,6 +970,8 @@ fun MainAppScaffold(
                           )
                       },
                       onOpenHistory = { vpn -> historyTargetVpn = vpn },
+                      onOpenGroupBroadcast = { showGroupBroadcastDialog = true },
+                      onOpenReferrals = { showReferralsDialog = true },
                       onExportClientsCsv = {
                         val list = state.data.vpnAccounts
                         if (list.isEmpty()) {
@@ -1149,11 +1194,12 @@ fun MainAppScaffold(
       existing = editingVpn,
       defaultProfile = activeProfile,
       savedPlans = currentServicePlans,
+      existingClients = allVpns,
       onManagePlans = {
         plansManagerInitialTarget = ServicePlan.TARGET_CLIENT
         showPlansManager = true
       },
-      onSave = { profile, name, phone, username, plan, amount, expMillis, isPaid, notify, promiseMillis, promiseNote, statusTag, notes ->
+      onSave = { profile, name, phone, username, plan, amount, expMillis, isPaid, notify, promiseMillis, promiseNote, statusTag, referredBy, notes ->
         if ((notify || promiseMillis > 0L) && !hasNotificationPermission) {
           requestNotificationPermission()
         }
@@ -1171,6 +1217,7 @@ fun MainAppScaffold(
           paymentPromiseMillis = promiseMillis,
           paymentPromiseNote = promiseNote,
           statusTag = statusTag,
+          referredBy = referredBy,
           notes = notes,
         )
         showVpnSheet = false
@@ -1209,6 +1256,118 @@ fun MainAppScaffold(
         pendingReceipt = viewModel.buildHistoricalVpnReceipt(targetVpn, tx)
       },
       onDismiss = { historyTargetVpn = null },
+    )
+  }
+
+  if (showGroupBroadcastDialog) {
+    val activeData = (dashboardUi as? UiState.Success)?.data
+    GroupBroadcastDialog(
+      accounts = activeData?.vpnAccounts.orEmpty(),
+      settings = currentSettings,
+      selectedMonthKey = activeData?.selectedMonthKey ?: Formatters.currentMonthKey(),
+      onShareToWhatsApp = { message ->
+        if (!WhatsAppHelper.shareToWhatsAppGroup(context, message)) {
+          viewModel.notifyMessage("No se pudo abrir WhatsApp para compartir al grupo")
+        }
+      },
+      onCopyMessage = { message ->
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboard?.setPrimaryClip(ClipData.newPlainText("Mensaje para el grupo", message))
+        viewModel.notifyMessage("Mensaje copiado listo para pegar en tu grupo")
+      },
+      onDismiss = { showGroupBroadcastDialog = false },
+    )
+  }
+
+  if (showReferralsDialog) {
+    val activeData = (dashboardUi as? UiState.Success)?.data
+    ReferralsRankingDialog(
+      accounts = activeData?.vpnAccounts.orEmpty(),
+      onGrantBonusDays = { referrer, bonusDays, totalReferred ->
+        viewModel.grantReferralBonusDays(
+          vpn = referrer,
+          bonusDays = bonusDays,
+          onGranted = { newExpirationMillis ->
+            pendingReferralThanks =
+              ReferralRewardThanks(
+                referrer = referrer,
+                bonusDays = bonusDays,
+                newExpirationMillis = newExpirationMillis,
+                totalReferred = totalReferred,
+              )
+          },
+        )
+      },
+      onSendRewardWhatsApp = { referrer, totalReferred ->
+        val msg =
+          ReferralHelper.buildReferralRewardMessage(
+            referrerName = referrer.clientName,
+            bonusDays = 0,
+            newExpirationMillis = referrer.expirationMillis,
+            totalReferred = totalReferred,
+            settings = currentSettings,
+          )
+        if (
+          !WhatsAppHelper.openWhatsApp(
+            context = context,
+            rawPhone = referrer.clientPhone,
+            message = msg,
+            defaultCountryCode = currentSettings.defaultCountryCode,
+          )
+        ) {
+          coroutineScope.launch {
+            snackbarHostState.showSnackbar("No se pudo abrir WhatsApp en este dispositivo")
+          }
+        }
+      },
+      onDismiss = { showReferralsDialog = false },
+    )
+  }
+
+  pendingReferralThanks?.let { reward ->
+    AlertDialog(
+      onDismissRequest = { pendingReferralThanks = null },
+      title = { Text("Premio acreditado (+${reward.bonusDays}d)") },
+      text = {
+        Text(
+          "Se sumaron +${reward.bonusDays} días gratis a ${reward.referrer.clientName}. Nuevo vencimiento: ${Formatters.formatDate(reward.newExpirationMillis)}.\n\n¿Querés avisarle por WhatsApp?"
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val msg =
+              ReferralHelper.buildReferralRewardMessage(
+                referrerName = reward.referrer.clientName,
+                bonusDays = reward.bonusDays,
+                newExpirationMillis = reward.newExpirationMillis,
+                totalReferred = reward.totalReferred,
+                settings = currentSettings,
+              )
+            pendingReferralThanks = null
+            if (
+              !WhatsAppHelper.openWhatsApp(
+                context = context,
+                rawPhone = reward.referrer.clientPhone,
+                message = msg,
+                defaultCountryCode = currentSettings.defaultCountryCode,
+              )
+            ) {
+              coroutineScope.launch {
+                snackbarHostState.showSnackbar("No se pudo abrir WhatsApp en este dispositivo")
+              }
+            }
+          },
+          modifier = Modifier.testTag("referral_send_reward_whatsapp_confirm"),
+        ) {
+          Text("Enviar por WhatsApp")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingReferralThanks = null }) {
+          Text("Ahora no")
+        }
+      },
     )
   }
 

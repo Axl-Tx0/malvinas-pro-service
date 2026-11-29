@@ -412,13 +412,14 @@ class EnhancementsUnitTest {
           expirationMillis = exp,
           isPaid = true,
           statusTag = "VIP",
+          referredBy = "Lucas M.",
           notes = "=SUM(A1:A2); nota con punto y coma",
         )
       )
 
     val exported = ClientCsvHelper.buildClientsCsv(original)
     assertTrue(exported.startsWith("\uFEFF"))
-    assertTrue(exported.contains("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Notas"))
+    assertTrue(exported.contains("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Referido por;Notas"))
     // Formula prefix neutralized in CSV output (CWE-1236)
     assertTrue(exported.contains("\"'=SUM(A1:A2); nota con punto y coma\""))
 
@@ -434,6 +435,7 @@ class EnhancementsUnitTest {
     assertEquals("20/12/2026", Formatters.formatDate(acc.expirationMillis))
     assertTrue(acc.isPaid)
     assertEquals("VIP", acc.statusTag)
+    assertEquals("Lucas M.", acc.referredBy)
     assertEquals("=SUM(A1:A2); nota con punto y coma", acc.notes)
 
     // Also test comma-separated Excel/Sheets import with ISO dates and ARS formatted amount
@@ -453,5 +455,179 @@ class EnhancementsUnitTest {
     assertEquals("25/12/2026", Formatters.formatDate(second.expirationMillis))
     assertFalse(second.isPaid)
     assertEquals("Debe saldo", second.statusTag)
+  }
+
+  @Test
+  fun groupMessageHelper_buildsPrivacySafeStatusListAndMonthlyAnnouncement() {
+    val now = Formatters.localNoonMillis(2026, 10, 15) // 15/11/2026
+    val paidClient =
+      com.example.data.model.VpnAccount(
+        id = "c1",
+        clientName = "Ana López",
+        clientPhone = "+5491199998888",
+        vpnUsername = "ana_vip",
+        amountToCharge = 4000.0,
+        expirationMillis = Formatters.addDaysLocalNoon(now, 20),
+        isPaid = true,
+      )
+    val dueTomorrowClient =
+      com.example.data.model.VpnAccount(
+        id = "c2",
+        clientName = "Bruno Díaz",
+        clientPhone = "+5491177776666",
+        vpnUsername = "bruno_01",
+        amountToCharge = 4000.0,
+        expirationMillis = Formatters.addDaysLocalNoon(now, 1),
+        isPaid = false,
+      )
+    val expiredClient =
+      com.example.data.model.VpnAccount(
+        id = "c3",
+        clientName = "Carlos Ruiz",
+        clientPhone = "+5491155554444",
+        vpnUsername = "carlos_r",
+        amountToCharge = 4500.0,
+        expirationMillis = Formatters.addDaysLocalNoon(now, -3),
+        isPaid = false,
+      )
+    val accounts = listOf(paidClient, dueTomorrowClient, expiredClient)
+    val settings =
+      UserSettings(
+        businessName = "MALVINAS PRO SERVICE",
+        paymentAlias = "malvinas.grupo.mp",
+        paymentHolderName = "Axel Del Valle",
+      )
+
+    assertEquals(4000.0, GroupMessageHelper.detectDefaultGroupFee(accounts), 0.01)
+
+    val counts = GroupMessageHelper.computeStatusCounts(accounts, now)
+    assertEquals(1, counts.paidCount)
+    assertEquals(1, counts.pendingCount)
+    assertEquals(1, counts.expiredCount)
+
+    val statusList =
+      GroupMessageHelper.buildGroupStatusListMessage(
+        accounts = accounts,
+        settings = settings,
+        scope = GroupListScope.ALL,
+        includeUsername = true,
+        includeExpirationDate = true,
+        includePaymentFooter = true,
+        nowMillis = now,
+      )
+    assertTrue(statusList.contains("Ana López (@ana_vip)"))
+    assertTrue(statusList.contains("Bruno Díaz (@bruno_01) — vence MAÑANA"))
+    assertTrue(statusList.contains("Carlos Ruiz (@carlos_r)"))
+    assertTrue(statusList.contains("malvinas.grupo.mp"))
+    // Phone numbers must NEVER leak into group broadcast lists
+    assertFalse(statusList.contains("1199998888"))
+    assertFalse(statusList.contains("1177776666"))
+    assertFalse(statusList.contains("1155554444"))
+
+    val announcement =
+      GroupMessageHelper.buildGroupAnnouncementMessage(
+        settings = settings,
+        title = "Renovación Noviembre 2026",
+        monthlyFee = 4000.0,
+        durationDays = 30,
+        deadlineOrRuleNote = "Plazo hasta el día 5.",
+        includePaymentDetails = true,
+        includeMemberCounts = true,
+        counts = counts,
+      )
+    assertTrue(announcement.contains("RENOVACIÓN NOVIEMBRE 2026"))
+    assertTrue(announcement.contains("30 días"))
+    assertTrue(announcement.contains("malvinas.grupo.mp"))
+    assertTrue(announcement.contains("1/3 al día"))
+    assertTrue(announcement.contains("Plazo hasta el día 5."))
+  }
+
+  @Test
+  fun referralHelper_ranksAmbassadorsCountsActiveAndBuildsRewardMessage() {
+    val now = Formatters.localNoonMillis(2026, 10, 15) // 15/11/2026
+    val referrerLucas =
+      com.example.data.model.VpnAccount(
+        id = "c_lucas",
+        clientName = "Lucas Méndez",
+        vpnUsername = "lucas_m",
+        expirationMillis = Formatters.addDaysLocalNoon(now, 15),
+        isPaid = true,
+      )
+    val referred1 =
+      com.example.data.model.VpnAccount(
+        id = "c_1",
+        clientName = "Ana Gómez",
+        vpnUsername = "ana_g",
+        expirationMillis = Formatters.addDaysLocalNoon(now, 20),
+        isPaid = true,
+        referredBy = "Lucas Mendez", // matches without accent
+      )
+    val referred2 =
+      com.example.data.model.VpnAccount(
+        id = "c_2",
+        clientName = "Bruno Pérez",
+        vpnUsername = "bruno_p",
+        expirationMillis = Formatters.addDaysLocalNoon(now, -2),
+        isPaid = false,
+        referredBy = "@lucas_m", // matches by @username
+      )
+    val referredExternal =
+      com.example.data.model.VpnAccount(
+        id = "c_3",
+        clientName = "Sofía Díaz",
+        vpnUsername = "sofia_d",
+        expirationMillis = Formatters.addDaysLocalNoon(now, 10),
+        isPaid = true,
+        referredBy = "Publicidad IG",
+      )
+
+    val overview =
+      ReferralHelper.buildReferralOverview(
+        accounts = listOf(referrerLucas, referred1, referred2, referredExternal),
+        nowMillis = now,
+      )
+
+    assertEquals(3, overview.totalReferredClients)
+    assertEquals(2, overview.activeReferredClients)
+    assertEquals(2, overview.totalAmbassadors)
+    assertEquals(2, overview.ranking.size)
+
+    val top = overview.ranking[0]
+    assertEquals("Lucas Méndez", top.referrerName)
+    assertEquals("c_lucas", top.matchedAccount?.id)
+    assertEquals(2, top.totalReferred)
+    assertEquals(1, top.activeReferred)
+    assertEquals(listOf("Ana Gómez", "Bruno Pérez"), top.referredNames)
+
+    val second = overview.ranking[1]
+    assertEquals("Publicidad IG", second.referrerName)
+    assertEquals(null, second.matchedAccount)
+    assertEquals(1, second.totalReferred)
+    assertEquals(1, second.activeReferred)
+
+    val rewardMsg =
+      ReferralHelper.buildReferralRewardMessage(
+        referrerName = "Lucas Méndez",
+        bonusDays = 15,
+        newExpirationMillis = Formatters.addDaysLocalNoon(now, 30),
+        totalReferred = 2,
+        settings = UserSettings(businessName = "MALVINAS PRO SERVICE"),
+      )
+    assertTrue(rewardMsg.contains("Lucas Méndez"))
+    assertTrue(rewardMsg.contains("2 amigos"))
+    assertTrue(rewardMsg.contains("+15 días GRATIS"))
+    assertTrue(rewardMsg.contains("MALVINAS PRO SERVICE"))
+
+    val thanksMsg =
+      ReferralHelper.buildReferralRewardMessage(
+        referrerName = "Lucas Méndez",
+        bonusDays = 0,
+        newExpirationMillis = Formatters.addDaysLocalNoon(now, 15),
+        totalReferred = 2,
+        settings = UserSettings(businessName = "MALVINAS PRO SERVICE"),
+      )
+    assertTrue(thanksMsg.contains("GRACIAS"))
+    assertTrue(thanksMsg.contains("2 amigos"))
+    assertFalse(thanksMsg.contains("+0 días"))
   }
 }

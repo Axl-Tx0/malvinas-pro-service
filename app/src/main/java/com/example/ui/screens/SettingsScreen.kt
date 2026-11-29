@@ -139,35 +139,54 @@ fun SettingsScreen(
   val parsedVpnDays = defaultVpnDaysText.toIntOrNull()?.coerceIn(1, 365) ?: 30
   val preservedClientTemplate = saved.whatsappClientTemplate.ifBlank { UserSettings.DEFAULT_CLIENT_TEMPLATE }
   val draftSettings =
-    UserSettings(
-      id = saved.id,
-      userId = saved.userId,
-      businessName = businessName,
-      whatsappClientTemplate = preservedClientTemplate,
-      whatsappVpnTemplate = vpnTemplate,
-      defaultCountryCode = defaultCountryCode.filter { it.isDigit() },
-      reminderHour = reminderHour.toLong(),
-      defaultVpnDays = parsedVpnDays.toLong(),
-      autoRecordIncomeOnPay = autoRecordIncome,
-      paymentAlias = paymentAlias,
-      paymentCbuCvu = paymentCbuCvu,
-      paymentHolderName = paymentHolderName,
-      paymentBankOrWallet = paymentBankOrWallet,
-      paymentLink = paymentLink,
-    )
+    remember(
+      saved.id,
+      saved.userId,
+      businessName,
+      preservedClientTemplate,
+      vpnTemplate,
+      defaultCountryCode,
+      reminderHour,
+      parsedVpnDays,
+      autoRecordIncome,
+      paymentAlias,
+      paymentCbuCvu,
+      paymentHolderName,
+      paymentBankOrWallet,
+      paymentLink,
+    ) {
+      UserSettings(
+        id = saved.id,
+        userId = saved.userId,
+        businessName = businessName,
+        whatsappClientTemplate = preservedClientTemplate,
+        whatsappVpnTemplate = vpnTemplate,
+        defaultCountryCode = defaultCountryCode.filter { it.isDigit() },
+        reminderHour = reminderHour.toLong(),
+        defaultVpnDays = parsedVpnDays.toLong(),
+        autoRecordIncomeOnPay = autoRecordIncome,
+        paymentAlias = paymentAlias,
+        paymentCbuCvu = paymentCbuCvu,
+        paymentHolderName = paymentHolderName,
+        paymentBankOrWallet = paymentBankOrWallet,
+        paymentLink = paymentLink,
+      )
+    }
 
   val hasUnsavedChanges =
-    draftSettings.businessName.trim() != saved.businessName.trim() ||
-      draftSettings.whatsappVpnTemplate.trim() != saved.whatsappVpnTemplate.trim() ||
-      draftSettings.defaultCountryCode != saved.defaultCountryCode ||
-      draftSettings.reminderHour != saved.reminderHour ||
-      draftSettings.defaultVpnDays != saved.defaultVpnDays ||
-      draftSettings.autoRecordIncomeOnPay != saved.autoRecordIncomeOnPay ||
-      draftSettings.paymentAlias.trim() != saved.paymentAlias.trim() ||
-      draftSettings.paymentCbuCvu.trim() != saved.paymentCbuCvu.trim() ||
-      draftSettings.paymentHolderName.trim() != saved.paymentHolderName.trim() ||
-      draftSettings.paymentBankOrWallet.trim() != saved.paymentBankOrWallet.trim() ||
-      draftSettings.paymentLink.trim() != saved.paymentLink.trim()
+    remember(draftSettings, saved) {
+      draftSettings.businessName.trim() != saved.businessName.trim() ||
+        draftSettings.whatsappVpnTemplate.trim() != saved.whatsappVpnTemplate.trim() ||
+        draftSettings.defaultCountryCode != saved.defaultCountryCode ||
+        draftSettings.reminderHour != saved.reminderHour ||
+        draftSettings.defaultVpnDays != saved.defaultVpnDays ||
+        draftSettings.autoRecordIncomeOnPay != saved.autoRecordIncomeOnPay ||
+        draftSettings.paymentAlias.trim() != saved.paymentAlias.trim() ||
+        draftSettings.paymentCbuCvu.trim() != saved.paymentCbuCvu.trim() ||
+        draftSettings.paymentHolderName.trim() != saved.paymentHolderName.trim() ||
+        draftSettings.paymentBankOrWallet.trim() != saved.paymentBankOrWallet.trim() ||
+        draftSettings.paymentLink.trim() != saved.paymentLink.trim()
+    }
 
   val sampleVpn =
     remember {
@@ -191,7 +210,7 @@ fun SettingsScreen(
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     if (isAdmin) {
-      item {
+      item(key = "settings_admin_access", contentType = "settings_card") {
         Card(
           modifier = Modifier.fillMaxWidth(),
           shape = MaterialTheme.shapes.large,
@@ -246,7 +265,7 @@ fun SettingsScreen(
       }
     }
 
-    item {
+    item(key = "settings_cloud_sync", contentType = "settings_card") {
       CloudSyncAndBackupCard(
         userEmail = userEmail,
         userName = userName,
@@ -262,9 +281,17 @@ fun SettingsScreen(
       )
     }
 
-    item {
-      val clientPlansCount = data.servicePlans.count { it.targetType == ServicePlan.TARGET_CLIENT }
-      val resellerPlansCount = data.servicePlans.count { it.targetType == ServicePlan.TARGET_RESELLER }
+    item(key = "settings_service_plans", contentType = "settings_card") {
+      val (clientPlansCount, resellerPlansCount) =
+        remember(data.servicePlans) {
+          var clients = 0
+          var resellers = 0
+          for (plan in data.servicePlans) {
+            if (plan.targetType == ServicePlan.TARGET_CLIENT) clients++
+            else if (plan.targetType == ServicePlan.TARGET_RESELLER) resellers++
+          }
+          clients to resellers
+        }
       SettingsSectionCard(
         icon = Icons.Filled.LocalOffer,
         title = "Planes y precios guardados",
@@ -287,11 +314,11 @@ fun SettingsScreen(
       }
     }
 
-    item {
+    item(key = "settings_app_lock", contentType = "settings_card") {
       AppLockSettingsCard(onNotify = onNotifyMessage)
     }
 
-    item {
+    item(key = "settings_business", contentType = "settings_card") {
       SettingsSectionCard(
         icon = Icons.Filled.Business,
         title = "Negocio y prefijo WhatsApp",
@@ -322,7 +349,7 @@ fun SettingsScreen(
       }
     }
 
-    item {
+    item(key = "settings_payment_info", contentType = "settings_card") {
       val paymentPreview =
         remember(draftSettings) {
           WhatsAppHelper.buildStandalonePaymentInfoMessage(settings = draftSettings)
@@ -460,7 +487,7 @@ fun SettingsScreen(
       }
     }
 
-    item {
+    item(key = "settings_whatsapp_template", contentType = "settings_card") {
       WhatsAppTemplateSectionCard(
         icon = Icons.Filled.People,
         title = "Mensaje WhatsApp — Clientes",
@@ -479,7 +506,7 @@ fun SettingsScreen(
       )
     }
 
-    item {
+    item(key = "settings_alerts", contentType = "settings_card") {
       SettingsSectionCard(
         icon = Icons.Filled.Schedule,
         title = "Alertas de clientes y automatización",
@@ -632,7 +659,7 @@ fun SettingsScreen(
       }
     }
 
-    item {
+    item(key = "settings_save_actions", contentType = "settings_actions") {
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Button(
           onClick = { onSaveSettings(draftSettings) },
@@ -675,7 +702,7 @@ fun SettingsScreen(
       }
     }
 
-    item {
+    item(key = "settings_app_updates", contentType = "settings_card") {
       AppUpdateSectionCard(
         versionInfo = versionInfo,
         githubRepo = githubRepo,
