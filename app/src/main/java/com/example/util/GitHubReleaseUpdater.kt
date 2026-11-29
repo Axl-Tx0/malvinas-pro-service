@@ -138,6 +138,88 @@ object GitHubReleaseUpdater {
     }
   }
 
+  private val SAFE_TAG_REGEX = Regex("^[A-Za-z0-9._+\\-]{1,64}$")
+  private val HREF_REGEX = Regex("""href\s*=\s*"([^"]+)"""", RegexOption.IGNORE_CASE)
+
+  /**
+   * Extracts and validates the release tag from a GitHub `/releases/latest` redirect `Location`
+   * header (either absolute `https://github.com/owner/repo/releases/tag/v1.0.8` or relative
+   * `/owner/repo/releases/tag/v1.0.8`). Returns null if missing, mismatched, or unsafe.
+   */
+  fun extractTagFromReleaseLocation(location: String?, repoSlug: String): String? {
+    val normalizedRepo = normalizeRepoSlug(repoSlug) ?: return null
+    val raw = location?.trim().orEmpty()
+    if (raw.isBlank()) return null
+
+    val path =
+      if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
+        if (!isTrustedGitHubUrl(raw)) return null
+        try {
+          URI(raw).rawPath.orEmpty()
+        } catch (_: Exception) {
+          return null
+        }
+      } else if (raw.startsWith("/")) {
+        raw.substringBefore("?").substringBefore("#")
+      } else {
+        return null
+      }
+
+    val prefix = "/$normalizedRepo/releases/tag/"
+    val idx = path.indexOf(prefix, ignoreCase = true)
+    if (idx != 0) return null
+
+    val encodedTag = path.substring(prefix.length).trim('/')
+    if (encodedTag.isBlank() || encodedTag.contains('/')) return null
+
+    val decodedTag =
+      try {
+        java.net.URLDecoder.decode(encodedTag, "UTF-8").trim()
+      } catch (_: Exception) {
+        return null
+      }
+
+    if (decodedTag.contains("..") || !SAFE_TAG_REGEX.matches(decodedTag)) return null
+    return decodedTag
+  }
+
+  /**
+   * Parses GitHub's `releases/expanded_assets/<tag>` HTML fragment and returns the first trusted
+   * `.apk` download URL and file name belonging to [repoSlug], or null if none is found.
+   */
+  fun extractApkAssetFromExpandedAssetsHtml(html: String, repoSlug: String): Pair<String, String>? {
+    val normalizedRepo = normalizeRepoSlug(repoSlug) ?: return null
+    if (html.isBlank()) return null
+    val expectedPrefix = "/$normalizedRepo/releases/download/"
+
+    for (match in HREF_REGEX.findAll(html)) {
+      val rawHref = match.groupValues.getOrNull(1)?.trim().orEmpty()
+      if (rawHref.isBlank()) continue
+      val cleanedHref = rawHref.substringBefore("?").substringBefore("#")
+      if (!cleanedHref.endsWith(".apk", ignoreCase = true)) continue
+
+      val candidateUrl =
+        when {
+          cleanedHref.startsWith(expectedPrefix, ignoreCase = true) -> "https://github.com$cleanedHref"
+          cleanedHref.startsWith("https://github.com$expectedPrefix", ignoreCase = true) -> cleanedHref
+          else -> continue
+        }
+
+      if (!isTrustedGitHubUrl(candidateUrl)) continue
+      val rawName = cleanedHref.substringAfterLast('/')
+      val decodedName =
+        try {
+          java.net.URLDecoder.decode(rawName, "UTF-8").ifBlank { rawName }
+        } catch (_: Exception) {
+          rawName
+        }
+      if (decodedName.isNotBlank()) {
+        return candidateUrl to decodedName
+      }
+    }
+    return null
+  }
+
   suspend fun checkLatestRelease(
     repoSlug: String,
     installedVersionName: String,
@@ -165,14 +247,15 @@ object GitHubReleaseUpdater {
             "No se encontró ningún Release publicado en github.com/$normalized. Publicá una versión desde Actions o Releases en GitHub."
           )
         }
-        if (statusCode == 403) {
-          return@withContext GitHubUpdateUiState.Error(
-            "GitHub limitó temporalmente las consultas públicas o el repositorio es privado. Verificá que sea público e intentá de nuevo."
-          )
-        }
-        if (statusCode !in 200..299) {
-          return@withContext GitHubUpdateUiState.Error(
-            "GitHub respondió con código $statusCode. Verificá tu conexión e intentá nuevamente."
+        if (statusCode == 403 || statusCode == 429 || statusCode !in 200..299) {
+          // GitHub API enforces a 60 req/hr limit per IP (commonly hit on VPNs / CGNAT).
+          // Fall back automatically to github.com/{owner}/{repo}/releases/latest (no API quota).
+          connection.disconnect()
+          connection = null
+          return@withContext checkLatestReleaseViaWebFallback(
+            normalized = normalized,
+            installedVersionName = installedVersionName,
+            apiStatusCode = statusCode,
           )
         }
 
@@ -223,17 +306,7 @@ object GitHubReleaseUpdater {
             apkSizeBytes = apkSize,
           )
 
-        if (compareVersions(tagName, installedVersionName) > 0) {
-          GitHubUpdateUiState.UpdateAvailable(
-            installedVersion = installedVersionName,
-            release = releaseInfo,
-          )
-        } else {
-          GitHubUpdateUiState.UpToDate(
-            installedVersion = installedVersionName,
-            latestTag = tagName,
-          )
-        }
+        buildUpdateState(releaseInfo = releaseInfo, installedVersionName = installedVersionName)
       } catch (e: Exception) {
         GitHubUpdateUiState.Error(
           e.localizedMessage ?: "No se pudo consultar GitHub. Revisá tu conexión a internet."
@@ -243,6 +316,116 @@ object GitHubReleaseUpdater {
       }
     }
   }
+
+  private fun checkLatestReleaseViaWebFallback(
+    normalized: String,
+    installedVersionName: String,
+    apiStatusCode: Int,
+  ): GitHubUpdateUiState {
+    var redirectConn: HttpURLConnection? = null
+    try {
+      val latestWebUrl = URL("https://github.com/$normalized/releases/latest")
+      redirectConn =
+        (latestWebUrl.openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = 10_000
+          readTimeout = 10_000
+          instanceFollowRedirects = false
+          setRequestProperty("User-Agent", "MalvinasProService-Android")
+          setRequestProperty("Accept", "text/html,application/xhtml+xml")
+        }
+
+      val status = redirectConn.responseCode
+      if (status == HttpURLConnection.HTTP_NOT_FOUND) {
+        return GitHubUpdateUiState.Error(
+          if (apiStatusCode == 403) {
+            "El repositorio github.com/$normalized es privado o no tiene un Release publicado."
+          } else {
+            "No se encontró ningún Release publicado en github.com/$normalized."
+          }
+        )
+      }
+
+      val location = redirectConn.getHeaderField("Location")
+      val tagName = extractTagFromReleaseLocation(location, normalized)
+      if (tagName.isNullOrBlank()) {
+        if (location != null && location.contains("/releases", ignoreCase = true) && !location.contains("/tag/", ignoreCase = true)) {
+          return GitHubUpdateUiState.Error(
+            "Todavía no hay ningún Release publicado en github.com/$normalized."
+          )
+        }
+        return GitHubUpdateUiState.Error(
+          "No se pudo verificar la última versión en GitHub (código $status). Tocá \"Ver releases\" para revisarlo manualmente."
+        )
+      }
+
+      val encodedTag = java.net.URLEncoder.encode(tagName, "UTF-8").replace("+", "%20")
+      val safeHtmlUrl = "https://github.com/$normalized/releases/tag/$encodedTag"
+      val apkAsset = fetchApkAssetFromExpandedAssets(normalized, encodedTag)
+
+      val releaseInfo =
+        GitHubReleaseInfo(
+          tagName = tagName,
+          releaseName = tagName,
+          notes = "",
+          publishedAt = "",
+          htmlUrl = if (isTrustedGitHubUrl(safeHtmlUrl)) safeHtmlUrl else "https://github.com/$normalized/releases/latest",
+          apkDownloadUrl = apkAsset?.first,
+          apkFileName = apkAsset?.second,
+          apkSizeBytes = 0L,
+        )
+
+      return buildUpdateState(releaseInfo = releaseInfo, installedVersionName = installedVersionName)
+    } catch (e: Exception) {
+      return GitHubUpdateUiState.Error(
+        e.localizedMessage ?: "No se pudo consultar GitHub. Revisá tu conexión a internet."
+      )
+    } finally {
+      redirectConn?.disconnect()
+    }
+  }
+
+  private fun fetchApkAssetFromExpandedAssets(
+    normalized: String,
+    encodedTag: String,
+  ): Pair<String, String>? {
+    var assetsConn: HttpURLConnection? = null
+    return try {
+      val assetsUrl = URL("https://github.com/$normalized/releases/expanded_assets/$encodedTag")
+      assetsConn =
+        (assetsUrl.openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = 8_000
+          readTimeout = 8_000
+          instanceFollowRedirects = true
+          setRequestProperty("User-Agent", "MalvinasProService-Android")
+          setRequestProperty("Accept", "text/html")
+        }
+      if (assetsConn.responseCode !in 200..299) return null
+      val html = readBoundedResponse(assetsConn)
+      extractApkAssetFromExpandedAssetsHtml(html, normalized)
+    } catch (_: Exception) {
+      null
+    } finally {
+      assetsConn?.disconnect()
+    }
+  }
+
+  private fun buildUpdateState(
+    releaseInfo: GitHubReleaseInfo,
+    installedVersionName: String,
+  ): GitHubUpdateUiState =
+    if (compareVersions(releaseInfo.tagName, installedVersionName) > 0) {
+      GitHubUpdateUiState.UpdateAvailable(
+        installedVersion = installedVersionName,
+        release = releaseInfo,
+      )
+    } else {
+      GitHubUpdateUiState.UpToDate(
+        installedVersion = installedVersionName,
+        latestTag = releaseInfo.tagName,
+      )
+    }
 
   private fun readBoundedResponse(connection: HttpURLConnection): String {
     val sb = StringBuilder()

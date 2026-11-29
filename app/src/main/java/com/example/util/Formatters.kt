@@ -2,14 +2,17 @@ package com.example.util
 
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 object Formatters {
   private val localeEs = Locale("es", "AR")
+  private val combiningMarksRegex = Regex("\\p{Mn}+")
   private val monthNames =
     listOf(
       "Enero",
@@ -26,25 +29,46 @@ object Formatters {
       "Diciembre",
     )
 
-  private val moneyFormat =
-    DecimalFormat("#,##0.##", DecimalFormatSymbols(localeEs)).apply {
-      isDecimalSeparatorAlwaysShown = false
+  private val moneyFormatLocal =
+    object : ThreadLocal<DecimalFormat>() {
+      override fun initialValue(): DecimalFormat =
+        DecimalFormat("#,##0.##", DecimalFormatSymbols(localeEs)).apply {
+          isDecimalSeparatorAlwaysShown = false
+        }
     }
 
-  private val dateFormat = SimpleDateFormat("dd/MM/yyyy", localeEs)
+  private val dateFormatLocal =
+    object : ThreadLocal<SimpleDateFormat>() {
+      override fun initialValue(): SimpleDateFormat = SimpleDateFormat("dd/MM/yyyy", localeEs)
+    }
+
+  private val calendarLocal =
+    object : ThreadLocal<Calendar>() {
+      override fun initialValue(): Calendar = Calendar.getInstance()
+    }
+
+  private fun threadCalendar(): Calendar = calendarLocal.get() ?: Calendar.getInstance()
+
+  fun normalizeForSearch(raw: String): String {
+    if (raw.isBlank()) return ""
+    val decomposed = Normalizer.normalize(raw.trim().lowercase(localeEs), Normalizer.Form.NFD)
+    return combiningMarksRegex.replace(decomposed, "")
+  }
 
   fun formatCurrency(amount: Double): String {
     val sign = if (amount < 0) "-" else ""
-    return "$sign$${moneyFormat.format(abs(amount))}"
+    val fmt = moneyFormatLocal.get()!!
+    return "$sign$${fmt.format(abs(amount))}"
   }
 
   fun formatDate(millis: Long): String {
     if (millis <= 0L) return "Sin fecha"
-    return dateFormat.format(Date(millis))
+    val fmt = dateFormatLocal.get()!!
+    return fmt.format(Date(millis))
   }
 
   fun currentMonthKey(nowMillis: Long = System.currentTimeMillis()): String {
-    val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val cal = threadCalendar().apply { timeInMillis = nowMillis }
     val year = cal.get(Calendar.YEAR)
     val month = cal.get(Calendar.MONTH) + 1
     return String.format(Locale.US, "%04d-%02d", year, month)
@@ -57,7 +81,8 @@ object Formatters {
     val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
     val month = (parts.getOrNull(1)?.toIntOrNull() ?: 1) - 1
     val cal =
-      Calendar.getInstance().apply {
+      threadCalendar().apply {
+        clear()
         set(Calendar.YEAR, year)
         set(Calendar.MONTH, month)
         set(Calendar.DAY_OF_MONTH, 1)
@@ -88,7 +113,7 @@ object Formatters {
 
   fun formatDayAndMonthFromMillis(millis: Long): String {
     if (millis <= 0L) return "Sin fecha"
-    val cal = Calendar.getInstance().apply { timeInMillis = millis }
+    val cal = threadCalendar().apply { timeInMillis = millis }
     val day = cal.get(Calendar.DAY_OF_MONTH)
     val monthName = monthNames.getOrElse(cal.get(Calendar.MONTH)) { "mes" }.lowercase(localeEs)
     return "$day de $monthName"
@@ -129,7 +154,8 @@ object Formatters {
 
   fun localNoonMillis(year: Int, monthZeroBased: Int, dayOfMonth: Int): Long {
     val cal =
-      Calendar.getInstance().apply {
+      threadCalendar().apply {
+        clear()
         set(Calendar.YEAR, year)
         set(Calendar.MONTH, monthZeroBased)
         set(Calendar.DAY_OF_MONTH, dayOfMonth)
@@ -143,7 +169,7 @@ object Formatters {
 
   fun addDaysLocalNoon(baseMillis: Long, days: Int): Long {
     val cal =
-      Calendar.getInstance().apply {
+      threadCalendar().apply {
         timeInMillis = baseMillis
         add(Calendar.DAY_OF_YEAR, days)
         set(Calendar.HOUR_OF_DAY, 12)
@@ -154,16 +180,9 @@ object Formatters {
     return cal.timeInMillis
   }
 
-  fun daysUntilLocalDay(targetMillis: Long, nowMillis: Long = System.currentTimeMillis()): Int {
-    val startOfToday = startOfLocalDay(nowMillis)
-    val startOfTarget = startOfLocalDay(targetMillis)
-    val diffMillis = startOfTarget - startOfToday
-    return (diffMillis / 86_400_000L).toInt()
-  }
-
-  private fun startOfLocalDay(millis: Long): Long {
+  fun startOfLocalDayMillis(millis: Long = System.currentTimeMillis()): Long {
     val cal =
-      Calendar.getInstance().apply {
+      threadCalendar().apply {
         timeInMillis = millis
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
@@ -171,5 +190,16 @@ object Formatters {
         set(Calendar.MILLISECOND, 0)
       }
     return cal.timeInMillis
+  }
+
+  fun daysUntilLocalDayFromStart(targetMillis: Long, startOfTodayMillis: Long): Int {
+    val startOfTarget = startOfLocalDayMillis(targetMillis)
+    val diffMillis = startOfTarget - startOfTodayMillis
+    return (diffMillis.toDouble() / 86_400_000.0).roundToInt()
+  }
+
+  fun daysUntilLocalDay(targetMillis: Long, nowMillis: Long = System.currentTimeMillis()): Int {
+    val startOfToday = startOfLocalDayMillis(nowMillis)
+    return daysUntilLocalDayFromStart(targetMillis, startOfToday)
   }
 }

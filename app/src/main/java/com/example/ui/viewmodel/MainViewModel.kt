@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import android.util.Log
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.FinancialTransaction
@@ -38,6 +39,7 @@ sealed interface UiState<out T> {
   data class Error(val message: String) : UiState<Nothing>
 }
 
+@Immutable
 data class MonthlyChartPoint(
   val monthKey: String,
   val shortLabel: String,
@@ -47,6 +49,7 @@ data class MonthlyChartPoint(
   val netBalance: Double,
 )
 
+@Immutable
 data class MonthlySummary(
   val totalIncome: Double = 0.0,
   val totalExpenses: Double = 0.0,
@@ -63,6 +66,7 @@ data class MonthlySummary(
   val totalResellerAmount: Double = 0.0,
 )
 
+@Immutable
 data class DashboardData(
   val activeProfile: ProfileType,
   val selectedMonthKey: String,
@@ -79,6 +83,7 @@ data class DashboardData(
   val settings: UserSettings = UserSettings(),
 )
 
+@Immutable
 data class CloudSyncUiState(
   val isSyncing: Boolean = false,
   val lastReport: MalvinasRepository.CloudSyncReport? = null,
@@ -369,10 +374,12 @@ class MainViewModel(
     notifyOneDayBefore: Boolean,
     paymentPromiseMillis: Long = 0L,
     paymentPromiseNote: String = "",
+    statusTag: String = "",
     notes: String,
   ) {
     val sanitizedPromiseMillis = if (isPaid) 0L else paymentPromiseMillis.coerceAtLeast(0L)
     val sanitizedPromiseNote = if (sanitizedPromiseMillis > 0L) paymentPromiseNote else ""
+    val sanitizedTag = statusTag.trim().take(40)
     viewModelScope.launch {
       val result =
         if (existing == null) {
@@ -390,6 +397,7 @@ class MainViewModel(
               notifyOneDayBefore = notifyOneDayBefore,
               paymentPromiseMillis = sanitizedPromiseMillis,
               paymentPromiseNote = sanitizedPromiseNote,
+              statusTag = sanitizedTag,
               notes = notes,
             )
           )
@@ -407,6 +415,7 @@ class MainViewModel(
               notifyOneDayBefore = notifyOneDayBefore,
               paymentPromiseMillis = sanitizedPromiseMillis,
               paymentPromiseNote = sanitizedPromiseNote,
+              statusTag = sanitizedTag,
               notes = notes,
             )
           )
@@ -714,6 +723,35 @@ class MainViewModel(
     }
   }
 
+  fun importVpnAccountsCsv(accounts: List<VpnAccount>) {
+    if (accounts.isEmpty()) {
+      _snackbarEvents.tryEmit("No se encontraron clientes válidos para importar")
+      return
+    }
+    viewModelScope.launch {
+      val result = repository.importVpnAccounts(accounts)
+      if (result.isSuccess) {
+        val summary = result.getOrNull()
+        val imported = summary?.importedCount ?: 0
+        val skipped = summary?.skippedDuplicatesCount ?: 0
+        val msg =
+          when {
+            imported > 0 && skipped > 0 ->
+              "Se importaron $imported cliente(s) ($skipped duplicado(s) omitido(s))"
+            imported > 0 ->
+              "Se importaron $imported cliente(s) correctamente"
+            else ->
+              "Todos los clientes del archivo ya estaban cargados ($skipped duplicado(s))"
+          }
+        _snackbarEvents.tryEmit(msg)
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudo importar el listado CSV"
+        )
+      }
+    }
+  }
+
   fun saveReseller(
     existing: Reseller?,
     profile: ProfileType,
@@ -817,6 +855,28 @@ class MainViewModel(
       amount = vpn.amountToCharge,
       paidAtMillis = System.currentTimeMillis(),
       nextExpirationMillis = nextExpirationMillis,
+    )
+  }
+
+  fun buildHistoricalVpnReceipt(
+    vpn: VpnAccount,
+    tx: FinancialTransaction,
+  ): PaymentReceiptData {
+    val detail =
+      when {
+        vpn.planName.isNotBlank() && vpn.vpnUsername.isNotBlank() ->
+          "${vpn.planName} (@${vpn.vpnUsername})"
+        vpn.vpnUsername.isNotBlank() -> "@${vpn.vpnUsername}"
+        vpn.planName.isNotBlank() -> vpn.planName
+        else -> tx.title.ifBlank { "Servicio contratado" }
+      }
+    return PaymentReceiptData(
+      recipientName = vpn.clientName,
+      recipientPhone = vpn.clientPhone,
+      serviceDetail = detail,
+      amount = tx.amount,
+      paidAtMillis = tx.dateMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+      nextExpirationMillis = 0L,
     )
   }
 

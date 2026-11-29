@@ -89,6 +89,7 @@ object CloudBackupHelper {
           put("notifyOneDayBefore", vpn.notifyOneDayBefore)
           put("paymentPromiseMillis", vpn.paymentPromiseMillis)
           put("paymentPromiseNote", vpn.paymentPromiseNote)
+          put("statusTag", vpn.statusTag)
           put("notes", vpn.notes)
         }
       )
@@ -220,6 +221,7 @@ object CloudBackupHelper {
             notifyOneDayBefore = obj.optBoolean("notifyOneDayBefore", true),
             paymentPromiseMillis = obj.optLong("paymentPromiseMillis", 0L).coerceAtLeast(0L),
             paymentPromiseNote = obj.optString("paymentPromiseNote", "").trim().take(160),
+            statusTag = obj.optString("statusTag", "").trim().take(40),
             notes = obj.optString("notes", "").trim().take(300),
           )
         )

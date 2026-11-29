@@ -8,9 +8,11 @@ import com.example.data.model.FinancialTransaction
 import com.example.data.model.RemoteAppConfig
 import com.example.data.model.Reseller
 import com.example.data.model.ServicePlan
+import com.example.data.model.ProfileType
 import com.example.data.model.TransactionType
 import com.example.data.model.UserSettings
 import com.example.data.model.VpnAccount
+import com.example.util.ClientCsvImportSummary
 import com.example.util.CloudBackupPayload
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -177,7 +179,8 @@ class MalvinasRepository(
         "notifyOneDayBefore" to vpn.notifyOneDayBefore,
         "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
         "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
-        "notes" to vpn.notes.trim(),
+        "statusTag" to vpn.statusTag.trim().take(40),
+        "notes" to vpn.notes.trim().take(300),
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
@@ -199,17 +202,18 @@ class MalvinasRepository(
     val updates =
       mapOf(
         "profileType" to vpn.profileType,
-        "clientName" to vpn.clientName.trim(),
-        "clientPhone" to vpn.clientPhone.trim(),
-        "vpnUsername" to vpn.vpnUsername.trim(),
-        "planName" to vpn.planName.trim(),
+        "clientName" to vpn.clientName.trim().take(80),
+        "clientPhone" to vpn.clientPhone.trim().take(30),
+        "vpnUsername" to vpn.vpnUsername.trim().take(60),
+        "planName" to vpn.planName.trim().take(60),
         "amountToCharge" to vpn.amountToCharge,
         "expirationMillis" to vpn.expirationMillis,
         "isPaid" to vpn.isPaid,
         "notifyOneDayBefore" to vpn.notifyOneDayBefore,
         "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
         "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
-        "notes" to vpn.notes.trim(),
+        "statusTag" to vpn.statusTag.trim().take(40),
+        "notes" to vpn.notes.trim().take(300),
         "updatedAt" to FieldValue.serverTimestamp(),
       )
     return try {
@@ -316,6 +320,75 @@ class MalvinasRepository(
       throw e
     } catch (e: Exception) {
       handleFirestoreError(e, OperationType.DELETE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun importVpnAccounts(accounts: List<VpnAccount>): Result<ClientCsvImportSummary> {
+    val uid = requireUserId()
+    val collectionRef = db.collection("users").document(uid).collection("vpnAccounts")
+    return try {
+      val existingKeys =
+        collectionRef.get().await().toObjects(VpnAccount::class.java)
+          .map { "${it.profileType}|${it.vpnUsername.trim().lowercase()}" }
+          .toHashSet()
+
+      val ops =
+        mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>()
+      var skippedDuplicates = 0
+
+      accounts.forEach { vpn ->
+        val cleanName = vpn.clientName.trim().take(80)
+        val cleanUser = vpn.vpnUsername.trim().take(60)
+        if (cleanName.isBlank() || cleanUser.isBlank()) return@forEach
+
+        val safeProfile = ProfileType.fromId(vpn.profileType).id
+        val dedupKey = "$safeProfile|${cleanUser.lowercase()}"
+        if (!existingKeys.add(dedupKey)) {
+          skippedDuplicates++
+          return@forEach
+        }
+
+        val ref = collectionRef.document()
+        ops.add(
+          ref to
+            mapOf(
+              "userId" to uid,
+              "profileType" to safeProfile,
+              "clientName" to cleanName,
+              "clientPhone" to vpn.clientPhone.trim().take(30),
+              "vpnUsername" to cleanUser,
+              "planName" to vpn.planName.trim().take(60),
+              "amountToCharge" to vpn.amountToCharge.coerceIn(0.0, 1_000_000_000.0),
+              "expirationMillis" to vpn.expirationMillis.coerceAtLeast(0L),
+              "isPaid" to vpn.isPaid,
+              "notifyOneDayBefore" to vpn.notifyOneDayBefore,
+              "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
+              "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
+              "statusTag" to vpn.statusTag.trim().take(40),
+              "notes" to vpn.notes.trim().take(300),
+              "createdAt" to FieldValue.serverTimestamp(),
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+        )
+      }
+
+      ops.chunked(400).forEach { chunk ->
+        val batch = db.batch()
+        chunk.forEach { (ref, payload) -> batch.set(ref, payload) }
+        batch.commit().await()
+      }
+
+      Result.success(
+        ClientCsvImportSummary(
+          importedCount = ops.size,
+          skippedDuplicatesCount = skippedDuplicates,
+        )
+      )
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, collectionRef.path, auth)
       Result.failure(e)
     }
   }
@@ -837,6 +910,7 @@ class MalvinasRepository(
                 "notifyOneDayBefore" to vpn.notifyOneDayBefore,
                 "paymentPromiseMillis" to vpn.paymentPromiseMillis.coerceAtLeast(0L),
                 "paymentPromiseNote" to vpn.paymentPromiseNote.trim().take(160),
+                "statusTag" to vpn.statusTag.trim().take(40),
                 "notes" to vpn.notes.trim().take(300),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),

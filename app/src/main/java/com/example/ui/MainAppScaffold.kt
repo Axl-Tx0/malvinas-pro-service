@@ -112,6 +112,7 @@ import com.example.notifications.VpnNotificationManager
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountAndNotificationDialog
 import com.example.ui.components.AlbicelesteRibbonStripe
+import com.example.ui.components.ClientPaymentHistoryDialog
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.PaymentDetailsDialog
 import com.example.ui.components.PaymentDetailsTarget
@@ -133,6 +134,8 @@ import com.example.ui.viewmodel.UiState
 import com.example.data.repository.AccessControlRepository
 import com.example.util.AccessControlConfig
 import com.example.util.AppUpdateHelper
+import com.example.util.ClientCsvHelper
+import com.example.util.ClientCsvImportPreview
 import com.example.util.CloudBackupHelper
 import com.example.util.FinancialExportRequest
 import com.example.util.FinancialReportExporter
@@ -453,6 +456,67 @@ fun MainAppScaffold(
   val currentRoute = backStackEntry?.destination?.route ?: ROUTE_OVERVIEW
   val currentTab = mainTabs.firstOrNull { it.route == currentRoute } ?: mainTabs.first()
 
+  var pendingClientsCsvExport by remember { mutableStateOf<List<VpnAccount>?>(null) }
+  var pendingClientsCsvImport by remember { mutableStateOf<ClientCsvImportPreview?>(null) }
+
+  val exportClientsCsvLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+      val accountsToExport = pendingClientsCsvExport
+      pendingClientsCsvExport = null
+      if (uri != null && accountsToExport != null) {
+        coroutineScope.launch {
+          val ok =
+            withContext(Dispatchers.IO) {
+              runCatching {
+                val csv = ClientCsvHelper.buildClientsCsv(accountsToExport)
+                context.contentResolver.openOutputStream(uri)?.use {
+                  it.write(csv.toByteArray(Charsets.UTF_8))
+                } ?: error("No se pudo abrir archivo")
+              }.isSuccess
+            }
+          viewModel.notifyMessage(
+            if (ok) "Padrón de ${accountsToExport.size} cliente(s) exportado a CSV"
+            else "No se pudo guardar el archivo CSV de clientes"
+          )
+        }
+      }
+    }
+
+  val importClientsCsvLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+      if (uri != null) {
+        coroutineScope.launch {
+          val rawText =
+            withContext(Dispatchers.IO) {
+              runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                  it.readText()
+                }
+              }.getOrNull()
+            }
+          if (rawText.isNullOrBlank()) {
+            viewModel.notifyMessage("No se pudo leer el archivo CSV seleccionado")
+          } else {
+            val activeSettings =
+              (dashboardUi as? UiState.Success)?.data?.settings ?: UserSettings()
+            val preview =
+              ClientCsvHelper.parseClientsCsv(
+                rawCsv = rawText,
+                profileId = activeProfile.id,
+                defaultDays = activeSettings.defaultVpnDays.toInt().coerceIn(1, 365),
+              )
+            if (preview.accounts.isEmpty()) {
+              viewModel.notifyMessage(
+                "No se encontraron clientes válidos en el CSV. Revisá las columnas Nombre y Usuario."
+              )
+            } else {
+              pendingClientsCsvImport = preview
+            }
+          }
+        }
+      }
+    }
+
   var showAccountDialog by remember { mutableStateOf(false) }
   var showUserAccessAdminDialog by remember { mutableStateOf(false) }
   var editingTransaction by remember { mutableStateOf<FinancialTransaction?>(null) }
@@ -460,6 +524,7 @@ fun MainAppScaffold(
   var editingVpn by remember { mutableStateOf<VpnAccount?>(null) }
   var showVpnSheet by remember { mutableStateOf(false) }
   var promiseTargetVpn by remember { mutableStateOf<VpnAccount?>(null) }
+  var historyTargetVpn by remember { mutableStateOf<VpnAccount?>(null) }
   var editingReseller by remember { mutableStateOf<Reseller?>(null) }
   var showResellerSheet by remember { mutableStateOf(false) }
   var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
@@ -851,7 +916,38 @@ fun MainAppScaffold(
                             recipientPhone = vpn.clientPhone,
                             serviceDetail = detail,
                             amount = vpn.amountToCharge,
+                            userDetailsMessage =
+                              WhatsAppHelper.buildVpnAccountDetailsMessage(
+                                vpn = vpn,
+                                settings = state.data.settings,
+                              ),
+                            userDetailsLabel =
+                              if (vpn.vpnUsername.isNotBlank()) "Datos (@${vpn.vpnUsername})"
+                              else "Datos del usuario",
                           )
+                      },
+                      onOpenHistory = { vpn -> historyTargetVpn = vpn },
+                      onExportClientsCsv = {
+                        val list = state.data.vpnAccounts
+                        if (list.isEmpty()) {
+                          viewModel.notifyMessage("No hay clientes cargados para exportar")
+                        } else {
+                          pendingClientsCsvExport = list
+                          exportClientsCsvLauncher.launch(
+                            ClientCsvHelper.suggestedClientsCsvFileName(state.data.activeProfile.shortLabel)
+                          )
+                        }
+                      },
+                      onImportClientsCsv = {
+                        importClientsCsvLauncher.launch(
+                          arrayOf(
+                            "text/csv",
+                            "text/comma-separated-values",
+                            "text/plain",
+                            "application/vnd.ms-excel",
+                            "*/*",
+                          )
+                        )
                       },
                     )
                   }
@@ -895,6 +991,12 @@ fun MainAppScaffold(
                             recipientPhone = reseller.phone,
                             serviceDetail = "${reseller.creditsCount} crédito(s) revendedor",
                             amount = reseller.computedTotal,
+                            userDetailsMessage =
+                              WhatsAppHelper.buildResellerSummaryMessage(
+                                reseller = reseller,
+                                settings = state.data.settings,
+                              ),
+                            userDetailsLabel = "Resumen de créditos",
                           )
                       },
                       onEditReseller = { reseller ->
@@ -1051,7 +1153,7 @@ fun MainAppScaffold(
         plansManagerInitialTarget = ServicePlan.TARGET_CLIENT
         showPlansManager = true
       },
-      onSave = { profile, name, phone, username, plan, amount, expMillis, isPaid, notify, promiseMillis, promiseNote, notes ->
+      onSave = { profile, name, phone, username, plan, amount, expMillis, isPaid, notify, promiseMillis, promiseNote, statusTag, notes ->
         if ((notify || promiseMillis > 0L) && !hasNotificationPermission) {
           requestNotificationPermission()
         }
@@ -1068,6 +1170,7 @@ fun MainAppScaffold(
           notifyOneDayBefore = notify,
           paymentPromiseMillis = promiseMillis,
           paymentPromiseNote = promiseNote,
+          statusTag = statusTag,
           notes = notes,
         )
         showVpnSheet = false
@@ -1093,6 +1196,89 @@ fun MainAppScaffold(
         promiseTargetVpn = null
       },
       onDismiss = { promiseTargetVpn = null },
+    )
+  }
+
+  historyTargetVpn?.let { targetVpn ->
+    val allTransactions = (dashboardUi as? UiState.Success)?.data?.allTransactions.orEmpty()
+    ClientPaymentHistoryDialog(
+      vpn = targetVpn,
+      allTransactions = allTransactions,
+      onOpenReceipt = { tx ->
+        historyTargetVpn = null
+        pendingReceipt = viewModel.buildHistoricalVpnReceipt(targetVpn, tx)
+      },
+      onDismiss = { historyTargetVpn = null },
+    )
+  }
+
+  pendingClientsCsvImport?.let { preview ->
+    AlertDialog(
+      onDismissRequest = { pendingClientsCsvImport = null },
+      title = { Text("Importar clientes desde CSV") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text =
+              "Se detectaron ${preview.accounts.size} cliente(s) listo(s) para importar a ${activeProfile.label}." +
+                if (preview.skippedRows > 0) {
+                  " (${preview.skippedRows} fila(s) incompleta(s) omitida(s))."
+                } else {
+                  ""
+                },
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          val sampleNames = preview.accounts.take(5).joinToString("\n") { acc ->
+            val userPart = if (acc.vpnUsername.isNotBlank()) " (@${acc.vpnUsername})" else ""
+            val tagPart = if (acc.statusTag.isNotBlank()) " · #${acc.statusTag}" else ""
+            "• ${acc.clientName}$userPart · ${Formatters.formatCurrency(acc.amountToCharge)}$tagPart"
+          }
+          Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(10.dp),
+              verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Text(
+                text = sampleNames,
+                style = MaterialTheme.typography.bodySmall,
+              )
+              if (preview.accounts.size > 5) {
+                Text(
+                  text = "...y ${preview.accounts.size - 5} cliente(s) más.",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+          Text(
+            text = "Los usuarios duplicados ya cargados se omitirán automáticamente.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val toImport = preview.accounts
+            pendingClientsCsvImport = null
+            viewModel.importVpnAccountsCsv(toImport)
+          },
+          modifier = Modifier.testTag("confirm_csv_import_button"),
+        ) {
+          Text("Importar (${preview.accounts.size})")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingClientsCsvImport = null }) {
+          Text("Cancelar")
+        }
+      },
     )
   }
 
@@ -1168,6 +1354,14 @@ fun MainAppScaffold(
             recipientPhone = vpn.clientPhone,
             serviceDetail = detail,
             amount = vpn.amountToCharge,
+            userDetailsMessage =
+              WhatsAppHelper.buildVpnAccountDetailsMessage(
+                vpn = vpn,
+                settings = currentSettings,
+              ),
+            userDetailsLabel =
+              if (vpn.vpnUsername.isNotBlank()) "Datos (@${vpn.vpnUsername})"
+              else "Datos del usuario",
           )
       },
       onCollectAndRenew = { vpn ->
@@ -1271,8 +1465,11 @@ fun MainAppScaffold(
 
   if (isAdmin && showUserAccessAdminDialog) {
     UserAccessAdminDialog(
-      defaultCountryCode = currentSettings.defaultCountryCode,
-      businessName = currentSettings.businessName,
+      settings = currentSettings,
+      onOpenSettings = {
+        showUserAccessAdminDialog = false
+        navigateToTab(ROUTE_SETTINGS)
+      },
       onDismiss = { showUserAccessAdminDialog = false },
     )
   }

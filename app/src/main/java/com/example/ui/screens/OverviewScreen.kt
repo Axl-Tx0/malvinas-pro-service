@@ -281,7 +281,7 @@ fun OverviewScreen(
     }
 
     if (filteredTransactions.isEmpty()) {
-      item {
+      item(key = "empty_ledger", contentType = "empty") {
         EmptyLedgerCard(
           title = "Sin movimientos en ${Formatters.formatMonthTitle(data.selectedMonthKey)}",
           subtitle =
@@ -289,7 +289,11 @@ fun OverviewScreen(
         )
       }
     } else {
-      items(filteredTransactions, key = { it.id }) { tx ->
+      items(
+        items = filteredTransactions,
+        key = { it.id },
+        contentType = { "tx_row" },
+      ) { tx ->
         TransactionRowCard(
           tx = tx,
           onEdit = { onEditTransaction(tx) },

@@ -17,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -235,7 +237,7 @@ fun VpnEditorSheet(
   defaultProfile: ProfileType,
   savedPlans: List<ServicePlan> = emptyList(),
   onManagePlans: () -> Unit = {},
-  onSave: (ProfileType, String, String, String, String, Double, Long, Boolean, Boolean, Long, String, String) -> Unit,
+  onSave: (ProfileType, String, String, String, String, Double, Long, Boolean, Boolean, Long, String, String, String) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -269,6 +271,7 @@ fun VpnEditorSheet(
     )
   }
   var promiseNote by remember { mutableStateOf(existing?.paymentPromiseNote ?: "") }
+  var statusTag by remember { mutableStateOf(existing?.statusTag ?: "") }
   var notes by remember { mutableStateOf(existing?.notes ?: "") }
   var showDatePicker by remember { mutableStateOf(false) }
   var showPromiseDatePicker by remember { mutableStateOf(false) }
@@ -514,6 +517,56 @@ fun VpnEditorSheet(
         }
       }
 
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = "Etiqueta rápida (opcional)",
+          style = MaterialTheme.typography.labelLarge,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          VpnAccount.PRESET_TAGS.forEach { preset ->
+            val selected = statusTag.equals(preset, ignoreCase = true)
+            FilterChip(
+              selected = selected,
+              onClick = { statusTag = if (selected) "" else preset },
+              leadingIcon = {
+                Icon(
+                  imageVector = Icons.Filled.Label,
+                  contentDescription = null,
+                  modifier = Modifier.size(15.dp),
+                )
+              },
+              label = { Text(preset) },
+              modifier = Modifier.testTag("vpn_tag_chip_${preset.lowercase().replace(' ', '_')}"),
+            )
+          }
+        }
+        OutlinedTextField(
+          value = statusTag,
+          onValueChange = { statusTag = it.take(40) },
+          label = { Text("Etiqueta personalizada") },
+          placeholder = { Text("Ej. VIP, Debe saldo, Paga fin de mes") },
+          singleLine = true,
+          trailingIcon = {
+            if (statusTag.isNotEmpty()) {
+              IconButton(onClick = { statusTag = "" }) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = "Quitar etiqueta",
+                )
+              }
+            }
+          },
+          modifier = Modifier.fillMaxWidth().testTag("vpn_status_tag_input"),
+        )
+      }
+
       OutlinedTextField(
         value = notes,
         onValueChange = { notes = it.take(300) },
@@ -558,6 +611,7 @@ fun VpnEditorSheet(
                   notifyOneDayBefore,
                   if (!isPaid && hasPaymentPromise) promiseMillis else 0L,
                   if (!isPaid && hasPaymentPromise) promiseNote.trim() else "",
+                  statusTag.trim().take(40),
                   notes.trim(),
                 )
             }

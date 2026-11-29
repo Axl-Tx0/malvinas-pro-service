@@ -189,6 +189,10 @@
           "type": "string",
           "description": "Optional note for the promised payment date."
         },
+        "statusTag": {
+          "type": "string",
+          "description": "Optional quick status tag (e.g. VIP, Debe saldo, Paga fin de mes), up to 40 characters."
+        },
         "notes": {
           "type": "string",
           "description": "Optional notes."

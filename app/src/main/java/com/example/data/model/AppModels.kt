@@ -1,5 +1,6 @@
 package com.example.data.model
 
+import androidx.compose.runtime.Immutable
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.IgnoreExtraProperties
@@ -25,6 +26,7 @@ enum class TransactionType(val id: String, val label: String) {
   }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class FinancialTransaction(
   @DocumentId val id: String = "",
@@ -42,6 +44,7 @@ data class FinancialTransaction(
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class VpnAccount(
   @DocumentId val id: String = "",
@@ -57,11 +60,18 @@ data class VpnAccount(
   val notifyOneDayBefore: Boolean = true,
   val paymentPromiseMillis: Long = 0L,
   val paymentPromiseNote: String = "",
+  val statusTag: String = "",
   val notes: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
-)
+) {
+  companion object {
+    val PRESET_TAGS: List<String> =
+      listOf("VIP", "Debe saldo", "Paga fin de mes", "Cuenta nueva", "Prioridad")
+  }
+}
 
+@Immutable
 @IgnoreExtraProperties
 data class Reseller(
   @DocumentId val id: String = "",
@@ -81,6 +91,7 @@ data class Reseller(
     get() = creditsCount.coerceAtLeast(0L) * pricePerCredit.coerceAtLeast(0.0)
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class UserSettings(
   @DocumentId val id: String = PREFERENCES_DOC_ID,
@@ -152,6 +163,7 @@ data class UserSettings(
   }
 }
 
+@Immutable
 @IgnoreExtraProperties
 data class RemoteAppConfig(
   val latestVersionCode: Long = 0L,
@@ -162,6 +174,7 @@ data class RemoteAppConfig(
   val recommendedVpnTemplate: String = "",
 )
 
+@Immutable
 @IgnoreExtraProperties
 data class AuthorizedUser(
   @DocumentId val id: String = "",
@@ -221,6 +234,7 @@ data class AdminPinInboxItem(
   @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Immutable
 @androidx.annotation.Keep
 @IgnoreExtraProperties
 data class ServicePlan(
@@ -239,6 +253,7 @@ data class ServicePlan(
   }
 }
 
+@Immutable
 @androidx.annotation.Keep
 @IgnoreExtraProperties
 data class AccessLogEntry(

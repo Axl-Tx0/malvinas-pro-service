@@ -357,6 +357,7 @@ test("Authorized owner can create and update VpnAccount including payment promis
     ref.update({
       paymentPromiseMillis: 1795219200000,
       paymentPromiseNote: "Pasa a las 18hs",
+      statusTag: "VIP",
       updatedAt: pastTimestamp(),
     })
   );
@@ -366,6 +367,7 @@ test("Authorized owner can create and update VpnAccount including payment promis
       expirationMillis: 1797462000000,
       paymentPromiseMillis: 0,
       paymentPromiseNote: "",
+      statusTag: "",
       updatedAt: pastTimestamp(),
     })
   );
@@ -373,6 +375,18 @@ test("Authorized owner can create and update VpnAccount including payment promis
     ref.update({
       paymentPromiseMillis: -1,
       updatedAt: pastTimestamp(),
+    })
+  );
+  await assertFails(
+    ref.update({
+      statusTag: "E".repeat(41),
+      updatedAt: pastTimestamp(),
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection(`users/${ALICE_UID}/vpnAccounts`).doc("vpn_tagged").set({
+      ...validVpn(ALICE_UID),
+      statusTag: "Paga fin de mes",
     })
   );
 });

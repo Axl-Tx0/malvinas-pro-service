@@ -177,4 +177,281 @@ class EnhancementsUnitTest {
     assertEquals("", WhatsAppHelper.buildPaymentDetailsBlock(emptySettings))
     assertEquals("", WhatsAppHelper.buildStandalonePaymentInfoMessage(emptySettings))
   }
+
+  @Test
+  fun githubWebFallback_extractsTagFromValidRedirectAndRejectsUntrustedOrUnsafeLocations() {
+    val repo = "Axl-Tx0/malvinas-pro-service"
+
+    assertEquals(
+      "v1.0.8",
+      GitHubReleaseUpdater.extractTagFromReleaseLocation(
+        "https://github.com/Axl-Tx0/malvinas-pro-service/releases/tag/v1.0.8",
+        repo,
+      ),
+    )
+    assertEquals(
+      "v2.1.0-beta.1",
+      GitHubReleaseUpdater.extractTagFromReleaseLocation(
+        "/axl-tx0/malvinas-pro-service/releases/tag/v2.1.0-beta.1",
+        repo,
+      ),
+    )
+
+    // Untrusted host, wrong repo, non-tag redirect, or traversal must return null
+    assertEquals(
+      null,
+      GitHubReleaseUpdater.extractTagFromReleaseLocation(
+        "https://evil.example.com/Axl-Tx0/malvinas-pro-service/releases/tag/v1.0.8",
+        repo,
+      ),
+    )
+    assertEquals(
+      null,
+      GitHubReleaseUpdater.extractTagFromReleaseLocation(
+        "https://github.com/other/repo/releases/tag/v1.0.8",
+        repo,
+      ),
+    )
+    assertEquals(
+      null,
+      GitHubReleaseUpdater.extractTagFromReleaseLocation(
+        "https://github.com/Axl-Tx0/malvinas-pro-service/releases",
+        repo,
+      ),
+    )
+    assertEquals(
+      null,
+      GitHubReleaseUpdater.extractTagFromReleaseLocation(
+        "/Axl-Tx0/malvinas-pro-service/releases/tag/..%2Fsecret",
+        repo,
+      ),
+    )
+  }
+
+  @Test
+  fun githubWebFallback_extractsOnlyTrustedApkDownloadAssetFromHtml() {
+    val repo = "Axl-Tx0/malvinas-pro-service"
+    val html =
+      """
+      <ul>
+        <li><a href="https://evil.example.com/Axl-Tx0/malvinas-pro-service/releases/download/v1.0.8/fake.apk">fake</a></li>
+        <li><a href="/Axl-Tx0/malvinas-pro-service/archive/refs/tags/v1.0.8.zip">Source</a></li>
+        <li><a href="/Axl-Tx0/malvinas-pro-service/releases/download/v1.0.8/malvinas-pro-v1.0.8.apk">APK</a></li>
+      </ul>
+      """.trimIndent()
+
+    val asset = GitHubReleaseUpdater.extractApkAssetFromExpandedAssetsHtml(html, repo)
+    assertEquals(
+      "https://github.com/Axl-Tx0/malvinas-pro-service/releases/download/v1.0.8/malvinas-pro-v1.0.8.apk",
+      asset?.first,
+    )
+    assertEquals("malvinas-pro-v1.0.8.apk", asset?.second)
+  }
+
+  @Test
+  fun sequentialUserDetailsMessages_formatCredentialsAndVpnAccountInfo() {
+    val withPassword =
+      WhatsAppHelper.buildAppAccessCredentialsMessage(
+        displayName = "Lucas",
+        accountId = "lucas01",
+        password = "Abc12345",
+        businessName = "MALVINAS PRO SERVICE",
+      )
+    assertTrue(withPassword.contains("Lucas"))
+    assertTrue(withPassword.contains("Usuario: lucas01"))
+    assertTrue(withPassword.contains("Contraseña: Abc12345"))
+
+    val reminderOnly =
+      WhatsAppHelper.buildAppAccessCredentialsMessage(
+        displayName = "Lucas",
+        accountId = "lucas01",
+        password = null,
+        businessName = "MALVINAS PRO SERVICE",
+      )
+    assertTrue(reminderOnly.contains("Usuario: lucas01"))
+    assertFalse(reminderOnly.contains("Contraseña:"))
+
+    val vpnDetails =
+      WhatsAppHelper.buildVpnAccountDetailsMessage(
+        vpn =
+          com.example.data.model.VpnAccount(
+            clientName = "Carlos",
+            vpnUsername = "carlos_vpn",
+            planName = "Plan VIP 30 días",
+            amountToCharge = 9000.0,
+            expirationMillis = 1763942400000L,
+          ),
+        settings = UserSettings(businessName = "MALVINAS PRO SERVICE"),
+      )
+    assertTrue(vpnDetails.contains("Carlos"))
+    assertTrue(vpnDetails.contains("@carlos_vpn"))
+    assertTrue(vpnDetails.contains("Plan VIP 30 días"))
+    assertTrue(vpnDetails.contains("método de pago"))
+  }
+
+  @Test
+  fun vpnSearch_matchesAccentsUsernamePhoneDigitsAndMultiWordQueries() {
+    val vpn =
+      com.example.data.model.VpnAccount(
+        clientName = "José María Gómez",
+        vpnUsername = "jose_vip",
+        planName = "Internet Ilimitado 30 días",
+        clientPhone = "+54 9 11 5555-1234",
+        notes = "Paga por Mercado Pago",
+      )
+    val blob = com.example.ui.screens.buildVpnSearchBlob(vpn)
+    val digits = vpn.clientPhone.filter { it.isDigit() }
+
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, ""))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "jose"))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "GOMEZ"))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "@jose_vip"))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "jose ilimitado"))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "55551234"))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "mercado"))
+
+    assertFalse(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "carlos"))
+    assertFalse(com.example.ui.screens.matchesVpnSearchQuery(blob, digits, "jose basico"))
+  }
+
+  @Test
+  fun formatters_daysUntilLocalDayFromStartMatchesExactDayDeltas() {
+    val todayNoon = Formatters.localNoonMillis(2026, 10, 28)
+    val startOfToday = Formatters.startOfLocalDayMillis(todayNoon)
+    val tomorrowNoon = Formatters.addDaysLocalNoon(todayNoon, 1)
+    val yesterdayNoon = Formatters.addDaysLocalNoon(todayNoon, -1)
+    val in30Days = Formatters.addDaysLocalNoon(todayNoon, 30)
+
+    assertEquals(0, Formatters.daysUntilLocalDayFromStart(todayNoon, startOfToday))
+    assertEquals(1, Formatters.daysUntilLocalDayFromStart(tomorrowNoon, startOfToday))
+    assertEquals(-1, Formatters.daysUntilLocalDayFromStart(yesterdayNoon, startOfToday))
+    assertEquals(30, Formatters.daysUntilLocalDayFromStart(in30Days, startOfToday))
+  }
+
+  @Test
+  fun vpnSearch_matchesStatusTag() {
+    val vpn =
+      com.example.data.model.VpnAccount(
+        clientName = "Lucía Fernández",
+        vpnUsername = "lucia_01",
+        statusTag = "Paga fin de mes",
+      )
+    val blob = com.example.ui.screens.buildVpnSearchBlob(vpn)
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, "", "fin de mes"))
+    assertTrue(com.example.ui.screens.matchesVpnSearchQuery(blob, "", "lucia paga"))
+  }
+
+  @Test
+  fun clientPaymentHistory_matchesLinkedClientIdAndLegacyUsernameFallback() {
+    val vpn =
+      com.example.data.model.VpnAccount(
+        id = "vpn_abc",
+        clientName = "Carlos Gomez",
+        vpnUsername = "carlos_vpn",
+      )
+    val txLinkedNew =
+      FinancialTransaction(
+        id = "tx_1",
+        type = TransactionType.INCOME.id,
+        title = "Cliente: Carlos Gomez (@carlos_vpn)",
+        amount = 9000.0,
+        dateMillis = 1766534400000L,
+        linkedClientId = "vpn_abc",
+      )
+    val txLegacyUsername =
+      FinancialTransaction(
+        id = "tx_2",
+        type = TransactionType.INCOME.id,
+        title = "Renovación @carlos_vpn",
+        amount = 8000.0,
+        dateMillis = 1763942400000L,
+        linkedClientId = "",
+      )
+    val txExpenseSameId =
+      FinancialTransaction(
+        id = "tx_3",
+        type = TransactionType.EXPENSE.id,
+        title = "Reintegro @carlos_vpn",
+        amount = 2000.0,
+        dateMillis = 1764000000000L,
+        linkedClientId = "vpn_abc",
+      )
+    val txOtherClient =
+      FinancialTransaction(
+        id = "tx_4",
+        type = TransactionType.INCOME.id,
+        title = "Cliente: Ana (@ana_01)",
+        amount = 8500.0,
+        dateMillis = 1765000000000L,
+        linkedClientId = "vpn_other",
+      )
+
+    val history =
+      com.example.ui.components.filterClientPaymentHistory(
+        vpn = vpn,
+        allTransactions = listOf(txLegacyUsername, txExpenseSameId, txOtherClient, txLinkedNew),
+      )
+
+    assertEquals(2, history.size)
+    assertEquals("tx_1", history[0].id)
+    assertEquals("tx_2", history[1].id)
+  }
+
+  @Test
+  fun clientCsvHelper_exportsSafelyAndRoundTripsSemicolonAndCommaFormats() {
+    val exp = Formatters.localNoonMillis(2026, 11, 20)
+    val original =
+      listOf(
+        com.example.data.model.VpnAccount(
+          profileType = com.example.data.model.ProfileType.PREMIUM.id,
+          clientName = "Sofía Ruiz",
+          vpnUsername = "sofia_01",
+          clientPhone = "+5491155551234",
+          planName = "Plan VIP 30d",
+          amountToCharge = 12500.0,
+          expirationMillis = exp,
+          isPaid = true,
+          statusTag = "VIP",
+          notes = "=SUM(A1:A2); nota con punto y coma",
+        )
+      )
+
+    val exported = ClientCsvHelper.buildClientsCsv(original)
+    assertTrue(exported.startsWith("\uFEFF"))
+    assertTrue(exported.contains("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Notas"))
+    // Formula prefix neutralized in CSV output (CWE-1236)
+    assertTrue(exported.contains("\"'=SUM(A1:A2); nota con punto y coma\""))
+
+    val reimported = ClientCsvHelper.parseClientsCsv(exported, profileId = "premium")
+    assertEquals(1, reimported.accounts.size)
+    assertEquals(0, reimported.skippedRows)
+    val acc = reimported.accounts.first()
+    assertEquals("Sofía Ruiz", acc.clientName)
+    assertEquals("sofia_01", acc.vpnUsername)
+    assertEquals("+5491155551234", acc.clientPhone)
+    assertEquals("Plan VIP 30d", acc.planName)
+    assertEquals(12500.0, acc.amountToCharge, 0.01)
+    assertEquals("20/12/2026", Formatters.formatDate(acc.expirationMillis))
+    assertTrue(acc.isPaid)
+    assertEquals("VIP", acc.statusTag)
+    assertEquals("=SUM(A1:A2); nota con punto y coma", acc.notes)
+
+    // Also test comma-separated Excel/Sheets import with ISO dates and ARS formatted amount
+    val commaCsv =
+      """
+      Nombre,Usuario,Telefono,Plan,Monto,Vencimiento,Pagado,Etiqueta,Notas
+      "Martín, Pérez",martin_p,1144556677,Mensual,"$10.500,50",2026-12-25,NO,Debe saldo,"Paga el lunes"
+      ,,,,,,,,
+      """.trimIndent()
+    val commaParsed = ClientCsvHelper.parseClientsCsv(commaCsv, profileId = "premium")
+    assertEquals(',', commaParsed.detectedDelimiter)
+    assertEquals(1, commaParsed.accounts.size)
+    val second = commaParsed.accounts.first()
+    assertEquals("Martín, Pérez", second.clientName)
+    assertEquals("martin_p", second.vpnUsername)
+    assertEquals(10500.50, second.amountToCharge, 0.01)
+    assertEquals("25/12/2026", Formatters.formatDate(second.expirationMillis))
+    assertFalse(second.isPaid)
+    assertEquals("Debe saldo", second.statusTag)
+  }
 }

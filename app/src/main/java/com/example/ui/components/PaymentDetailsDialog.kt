@@ -17,14 +17,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +57,8 @@ data class PaymentDetailsTarget(
   val recipientPhone: String = "",
   val serviceDetail: String = "",
   val amount: Double? = null,
+  val userDetailsMessage: String = "",
+  val userDetailsLabel: String = "Datos del usuario",
 )
 
 @Composable
@@ -66,7 +71,10 @@ fun PaymentDetailsDialog(
   onDismiss: () -> Unit,
 ) {
   val hasAmount = (target.amount ?: 0.0) > 0.0
+  val hasUserDetails = target.userDetailsMessage.isNotBlank()
   var includeAmount by remember(target) { mutableStateOf(hasAmount) }
+  var step1Sent by remember(target) { mutableStateOf(false) }
+  var step2Sent by remember(target) { mutableStateOf(false) }
 
   val messagePreview =
     remember(settings, target, includeAmount) {
@@ -118,7 +126,7 @@ fun PaymentDetailsDialog(
               )
               Column {
                 Text(
-                  text = "Datos de cobro",
+                  text = if (hasUserDetails) "Enviar datos y cobro" else "Datos de cobro",
                   style = MaterialTheme.typography.titleLarge,
                   fontWeight = FontWeight.Bold,
                 )
@@ -144,6 +152,112 @@ fun PaymentDetailsDialog(
             }
           }
 
+          if (hasUserDetails) {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(14.dp),
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+              border =
+                BorderStroke(
+                  1.dp,
+                  if (step1Sent) MaterialTheme.colorScheme.tertiary
+                  else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                ),
+            ) {
+              Column(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f),
+                  ) {
+                    Icon(
+                      imageVector = if (step1Sent) Icons.Filled.CheckCircle else Icons.Filled.Person,
+                      contentDescription = null,
+                      tint = if (step1Sent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                      text = "Paso 1 · ${target.userDetailsLabel}",
+                      style = MaterialTheme.typography.labelLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = if (step1Sent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                  if (step1Sent) {
+                    Surface(
+                      shape = RoundedCornerShape(8.dp),
+                      color = MaterialTheme.colorScheme.tertiaryContainer,
+                    ) {
+                      Text(
+                        text = "Enviado",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                      )
+                    }
+                  }
+                }
+                Text(
+                  text = target.userDetailsMessage,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Button(
+                    onClick = {
+                      step1Sent = true
+                      onSendWhatsApp(target.recipientPhone, target.userDetailsMessage)
+                    },
+                    modifier =
+                      Modifier.weight(1f)
+                        .height(48.dp)
+                        .testTag("payment_details_send_user_info_button"),
+                    shape = RoundedCornerShape(12.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Filled.Send,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                      text = if (step1Sent) "Reenviar datos" else "1. Enviar datos",
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  }
+                  OutlinedButton(
+                    onClick = { onCopyText(target.userDetailsLabel, target.userDetailsMessage) },
+                    modifier = Modifier.height(48.dp).testTag("payment_details_copy_user_info_button"),
+                    shape = RoundedCornerShape(12.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.ContentCopy,
+                      contentDescription = "Copiar datos del usuario",
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                }
+              }
+            }
+
+            HorizontalDivider()
+          }
+
           if (!settings.hasPaymentInfo) {
             Surface(
               modifier = Modifier.fillMaxWidth(),
@@ -155,7 +269,9 @@ fun PaymentDetailsDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Text(
-                  text = "Todavía no cargaste tus datos de cobro",
+                  text =
+                    if (hasUserDetails) "Paso 2 · Todavía no cargaste tus datos de cobro"
+                    else "Todavía no cargaste tus datos de cobro",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
                 )
@@ -184,6 +300,46 @@ fun PaymentDetailsDialog(
               Text("Configurar en Ajustes")
             }
           } else {
+            if (hasUserDetails) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(
+                    imageVector = if (step2Sent) Icons.Filled.CheckCircle else Icons.Filled.AccountBalance,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Text(
+                    text = "Paso 2 · Método de pago",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary,
+                  )
+                }
+                if (step2Sent) {
+                  Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                  ) {
+                    Text(
+                      text = "Enviado",
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.SemiBold,
+                      color = MaterialTheme.colorScheme.onTertiaryContainer,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                  }
+                }
+              }
+            }
+
             // Quick 1-tap copy chips for Alias and CBU/CVU
             if (settings.paymentAlias.isNotBlank() || settings.paymentCbuCvu.isNotBlank()) {
               Row(
@@ -242,11 +398,13 @@ fun PaymentDetailsDialog(
               }
             }
 
-            Text(
-              text = "Mensaje listo para enviar",
-              style = MaterialTheme.typography.labelLarge,
-              color = MaterialTheme.colorScheme.primary,
-            )
+            if (!hasUserDetails) {
+              Text(
+                text = "Mensaje listo para enviar",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
 
             Surface(
               modifier = Modifier.fillMaxWidth(),
@@ -263,7 +421,10 @@ fun PaymentDetailsDialog(
             }
 
             Button(
-              onClick = { onSendWhatsApp(target.recipientPhone, messagePreview) },
+              onClick = {
+                step2Sent = true
+                onSendWhatsApp(target.recipientPhone, messagePreview)
+              },
               modifier = Modifier.fillMaxWidth().height(48.dp).testTag("payment_details_send_whatsapp_button"),
               shape = RoundedCornerShape(12.dp),
               colors =
@@ -278,7 +439,15 @@ fun PaymentDetailsDialog(
                 modifier = Modifier.size(18.dp),
               )
               Spacer(modifier = Modifier.width(8.dp))
-              Text("Enviar por WhatsApp", fontWeight = FontWeight.SemiBold)
+              Text(
+                text =
+                  when {
+                    hasUserDetails && step2Sent -> "2. Reenviar método de pago"
+                    hasUserDetails -> "2. Enviar método de pago por WhatsApp"
+                    else -> "Enviar por WhatsApp"
+                  },
+                fontWeight = FontWeight.SemiBold,
+              )
             }
 
             Row(
@@ -296,7 +465,7 @@ fun PaymentDetailsDialog(
                   modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Copiar mensaje", maxLines = 1)
+                Text("Copiar método de pago", maxLines = 1, overflow = TextOverflow.Ellipsis)
               }
               OutlinedButton(
                 onClick = {

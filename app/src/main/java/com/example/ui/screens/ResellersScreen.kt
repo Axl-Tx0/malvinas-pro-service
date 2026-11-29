@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,12 +47,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +75,27 @@ private enum class ResellerFilter(val label: String) {
   ZERO_CREDITS("Sin créditos"),
 }
 
+private enum class ResellerStatusTone {
+  NO_EXPIRATION,
+  EXPIRED_OR_TODAY,
+  DUE_SOON,
+  UPCOMING,
+}
+
+@Immutable
+private data class ResellerCardUiModel(
+  val reseller: Reseller,
+  val daysLeft: Int,
+  val statusTone: ResellerStatusTone,
+  val statusText: String,
+  val unitPriceFormatted: String,
+  val totalFormatted: String,
+)
+
+private val ResellerCardShape = RoundedCornerShape(16.dp)
+private val ResellerInnerShape = RoundedCornerShape(12.dp)
+private val ResellerBannerShape = RoundedCornerShape(10.dp)
+
 @Composable
 fun ResellersScreen(
   data: DashboardData,
@@ -84,43 +109,90 @@ fun ResellersScreen(
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by remember { mutableStateOf(ResellerFilter.ALL) }
+  val listState = rememberLazyListState()
 
-  val urgentResellers =
+  val indexedResellers =
     remember(data.resellers) {
-      data.resellers.filter { reseller ->
-        reseller.expirationMillis > 0L && Formatters.daysUntilLocalDay(reseller.expirationMillis) <= 3
+      val startOfToday = Formatters.startOfLocalDayMillis()
+      data.resellers.map { reseller ->
+        val hasExpiration = reseller.expirationMillis > 0L
+        val daysLeft =
+          if (hasExpiration) Formatters.daysUntilLocalDayFromStart(reseller.expirationMillis, startOfToday)
+          else Int.MAX_VALUE
+        val dateText = if (hasExpiration) Formatters.formatDate(reseller.expirationMillis) else ""
+        val statusTone: ResellerStatusTone
+        val statusText: String
+        when {
+          !hasExpiration -> {
+            statusTone = ResellerStatusTone.NO_EXPIRATION
+            statusText = "Sin vencimiento asignado (tocá Editar o +30d)"
+          }
+          daysLeft < 0 -> {
+            statusTone = ResellerStatusTone.EXPIRED_OR_TODAY
+            statusText = "Vencido hace ${abs(daysLeft)} día(s) · $dateText"
+          }
+          daysLeft == 0 -> {
+            statusTone = ResellerStatusTone.EXPIRED_OR_TODAY
+            statusText = "Vence HOY ($dateText)"
+          }
+          daysLeft == 1 -> {
+            statusTone = ResellerStatusTone.DUE_SOON
+            statusText = "Vence MAÑANA ($dateText)"
+          }
+          daysLeft <= 3 -> {
+            statusTone = ResellerStatusTone.DUE_SOON
+            statusText = "Vence en $daysLeft días ($dateText)"
+          }
+          else -> {
+            statusTone = ResellerStatusTone.UPCOMING
+            statusText = "Vence en $daysLeft días · $dateText"
+          }
+        }
+        ResellerCardUiModel(
+          reseller = reseller,
+          daysLeft = daysLeft,
+          statusTone = statusTone,
+          statusText = statusText,
+          unitPriceFormatted = Formatters.formatCurrency(reseller.pricePerCredit),
+          totalFormatted = Formatters.formatCurrency(reseller.computedTotal),
+        )
       }
     }
 
+  val urgentResellers =
+    remember(indexedResellers) {
+      indexedResellers.filter { item -> item.reseller.expirationMillis > 0L && item.daysLeft <= 3 }
+    }
+
   val filteredResellers =
-    remember(data.resellers, selectedFilter) {
+    remember(indexedResellers, selectedFilter) {
       when (selectedFilter) {
-        ResellerFilter.ALL -> data.resellers
+        ResellerFilter.ALL -> indexedResellers
         ResellerFilter.SOON ->
-          data.resellers.filter {
-            it.expirationMillis > 0L && Formatters.daysUntilLocalDay(it.expirationMillis) in 0..3
-          }
+          indexedResellers.filter { it.reseller.expirationMillis > 0L && it.daysLeft in 0..3 }
         ResellerFilter.EXPIRED ->
-          data.resellers.filter {
-            it.expirationMillis > 0L && Formatters.daysUntilLocalDay(it.expirationMillis) < 0
-          }
-        ResellerFilter.WITH_CREDITS -> data.resellers.filter { it.creditsCount > 0L }
-        ResellerFilter.ZERO_CREDITS -> data.resellers.filter { it.creditsCount <= 0L }
+          indexedResellers.filter { it.reseller.expirationMillis > 0L && it.daysLeft < 0 }
+        ResellerFilter.WITH_CREDITS -> indexedResellers.filter { it.reseller.creditsCount > 0L }
+        ResellerFilter.ZERO_CREDITS -> indexedResellers.filter { it.reseller.creditsCount <= 0L }
       }
     }
 
   LazyColumn(
+    state = listState,
     modifier = modifier.fillMaxSize(),
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    item {
+    item(key = "hero", contentType = "hero") {
       ResellersSummaryHeroCard(data = data)
     }
 
     if (urgentResellers.isNotEmpty()) {
-      item {
+      item(key = "urgent_banner", contentType = "banner") {
         val nextUrgent = urgentResellers.first()
+        val expDate = remember(nextUrgent.reseller.expirationMillis) {
+          Formatters.formatDate(nextUrgent.reseller.expirationMillis)
+        }
         Card(
           modifier = Modifier.fillMaxWidth().testTag("resellers_urgent_banner"),
           colors =
@@ -141,14 +213,13 @@ fun ResellersScreen(
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
               )
               Text(
-                text =
-                  "Próximo: ${nextUrgent.name} · ${Formatters.formatCurrency(nextUrgent.computedTotal)} (${Formatters.formatDate(nextUrgent.expirationMillis)})",
+                text = "Próximo: ${nextUrgent.reseller.name} · ${nextUrgent.totalFormatted} ($expDate)",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
               )
             }
             Button(
-              onClick = { onSendWhatsApp(nextUrgent) },
+              onClick = { onSendWhatsApp(nextUrgent.reseller) },
               colors =
                 ButtonDefaults.buttonColors(
                   containerColor = MaterialTheme.colorScheme.tertiary,
@@ -235,23 +306,20 @@ fun ResellersScreen(
         }
       }
     } else {
-      items(filteredResellers, key = { it.id }) { reseller ->
+      items(
+        items = filteredResellers,
+        key = { it.reseller.id },
+        contentType = { "reseller_card" },
+      ) { item ->
         ResellerCard(
-          reseller = reseller,
-          onDecreaseCredit = {
-            if (reseller.creditsCount > 0L) {
-              onAdjustCredits(reseller, reseller.creditsCount - 1L)
-            }
-          },
-          onIncreaseCredit = {
-            onAdjustCredits(reseller, (reseller.creditsCount + 1L).coerceAtMost(1_000_000L))
-          },
-          onRenew30Days = { onRenew30Days(reseller) },
-          onSendWhatsApp = { onSendWhatsApp(reseller) },
-          onShowReceipt = { onShowReceipt(reseller) },
-          onSendPaymentInfo = { onSendPaymentInfo(reseller) },
-          onEdit = { onEditReseller(reseller) },
-          onDelete = { onDeleteReseller(reseller) },
+          item = item,
+          onAdjustCredits = onAdjustCredits,
+          onRenew30Days = onRenew30Days,
+          onSendWhatsApp = onSendWhatsApp,
+          onShowReceipt = onShowReceipt,
+          onSendPaymentInfo = onSendPaymentInfo,
+          onEdit = onEditReseller,
+          onDelete = onDeleteReseller,
         )
       }
     }
@@ -374,68 +442,42 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
 
 @Composable
 private fun ResellerCard(
-  reseller: Reseller,
-  onDecreaseCredit: () -> Unit,
-  onIncreaseCredit: () -> Unit,
-  onRenew30Days: () -> Unit,
-  onSendWhatsApp: () -> Unit,
-  onShowReceipt: () -> Unit,
-  onSendPaymentInfo: () -> Unit,
-  onEdit: () -> Unit,
-  onDelete: () -> Unit,
+  item: ResellerCardUiModel,
+  onAdjustCredits: (Reseller, Long) -> Unit,
+  onRenew30Days: (Reseller) -> Unit,
+  onSendWhatsApp: (Reseller) -> Unit,
+  onShowReceipt: (Reseller) -> Unit,
+  onSendPaymentInfo: (Reseller) -> Unit,
+  onEdit: (Reseller) -> Unit,
+  onDelete: (Reseller) -> Unit,
 ) {
-  val hasExpiration = reseller.expirationMillis > 0L
-  val daysLeft = if (hasExpiration) Formatters.daysUntilLocalDay(reseller.expirationMillis) else Int.MAX_VALUE
-  val (statusBg, statusFg, statusText) =
-    when {
-      !hasExpiration ->
-        Triple(
-          MaterialTheme.colorScheme.surfaceVariant,
-          MaterialTheme.colorScheme.onSurfaceVariant,
-          "Sin vencimiento asignado (tocá Editar o +30d)",
-        )
-      daysLeft < 0 ->
-        Triple(
-          MaterialTheme.colorScheme.errorContainer,
-          MaterialTheme.colorScheme.onErrorContainer,
-          "Vencido hace ${abs(daysLeft)} día(s) · ${Formatters.formatDate(reseller.expirationMillis)}",
-        )
-      daysLeft == 0 ->
-        Triple(
-          MaterialTheme.colorScheme.errorContainer,
-          MaterialTheme.colorScheme.onErrorContainer,
-          "Vence HOY (${Formatters.formatDate(reseller.expirationMillis)})",
-        )
-      daysLeft == 1 ->
-        Triple(
-          MaterialTheme.colorScheme.secondaryContainer,
-          MaterialTheme.colorScheme.onSecondaryContainer,
-          "Vence MAÑANA (${Formatters.formatDate(reseller.expirationMillis)})",
-        )
-      daysLeft <= 3 ->
-        Triple(
-          MaterialTheme.colorScheme.secondaryContainer,
-          MaterialTheme.colorScheme.onSecondaryContainer,
-          "Vence en $daysLeft días (${Formatters.formatDate(reseller.expirationMillis)})",
-        )
-      else ->
-        Triple(
-          MaterialTheme.colorScheme.primaryContainer,
-          MaterialTheme.colorScheme.onPrimaryContainer,
-          "Vence en $daysLeft días · ${Formatters.formatDate(reseller.expirationMillis)}",
-        )
+  val reseller = item.reseller
+  val colorScheme = MaterialTheme.colorScheme
+  val statusBg =
+    when (item.statusTone) {
+      ResellerStatusTone.NO_EXPIRATION -> colorScheme.surfaceVariant
+      ResellerStatusTone.EXPIRED_OR_TODAY -> colorScheme.errorContainer
+      ResellerStatusTone.DUE_SOON -> colorScheme.secondaryContainer
+      ResellerStatusTone.UPCOMING -> colorScheme.primaryContainer
+    }
+  val statusFg =
+    when (item.statusTone) {
+      ResellerStatusTone.NO_EXPIRATION -> colorScheme.onSurfaceVariant
+      ResellerStatusTone.EXPIRED_OR_TODAY -> colorScheme.onErrorContainer
+      ResellerStatusTone.DUE_SOON -> colorScheme.onSecondaryContainer
+      ResellerStatusTone.UPCOMING -> colorScheme.onPrimaryContainer
     }
 
-  Card(
-    modifier = Modifier.fillMaxWidth().testTag("reseller_card_${reseller.id}"),
-    shape = MaterialTheme.shapes.medium,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .clip(ResellerCardShape)
+        .background(colorScheme.surface)
+        .border(1.dp, colorScheme.outlineVariant, ResellerCardShape)
+        .padding(14.dp)
+        .testTag("reseller_card_${reseller.id}"),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -446,19 +488,18 @@ private fun ResellerCard(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(42.dp),
+          Box(
+            modifier =
+              Modifier.size(42.dp)
+                .background(colorScheme.primaryContainer, ResellerInnerShape),
+            contentAlignment = Alignment.Center,
           ) {
-            Box(contentAlignment = Alignment.Center) {
               Icon(
                 imageVector = Icons.Filled.ConfirmationNumber,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = colorScheme.primary,
                 modifier = Modifier.size(20.dp),
               )
-            }
           }
           Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -471,14 +512,14 @@ private fun ResellerCard(
               Text(
                 text = reseller.phone,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colorScheme.onSurfaceVariant,
                 maxLines = 1,
               )
             } else if (reseller.notes.isNotBlank()) {
               Text(
                 text = reseller.notes,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -488,39 +529,39 @@ private fun ResellerCard(
 
         Row {
           IconButton(
-            onClick = onShowReceipt,
+            onClick = { onShowReceipt(reseller) },
             modifier = Modifier.size(48.dp).testTag("reseller_receipt_${reseller.id}"),
           ) {
             Icon(
               imageVector = Icons.Filled.ReceiptLong,
               contentDescription = "Enviar comprobante de pago",
-              tint = MaterialTheme.colorScheme.tertiary,
+              tint = colorScheme.tertiary,
               modifier = Modifier.size(18.dp),
             )
           }
           IconButton(
-            onClick = onSendPaymentInfo,
+            onClick = { onSendPaymentInfo(reseller) },
             modifier = Modifier.size(48.dp).testTag("reseller_payment_info_${reseller.id}"),
           ) {
             Icon(
               imageVector = Icons.Filled.AccountBalance,
               contentDescription = "Enviar datos de cobro (Alias / CBU)",
-              tint = MaterialTheme.colorScheme.primary,
+              tint = colorScheme.primary,
               modifier = Modifier.size(18.dp),
             )
           }
-          IconButton(onClick = onEdit, modifier = Modifier.size(48.dp)) {
+          IconButton(onClick = { onEdit(reseller) }, modifier = Modifier.size(48.dp)) {
             Icon(
               imageVector = Icons.Filled.Edit,
               contentDescription = "Editar revendedor",
               modifier = Modifier.size(18.dp),
             )
           }
-          IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+          IconButton(onClick = { onDelete(reseller) }, modifier = Modifier.size(48.dp)) {
             Icon(
               imageVector = Icons.Filled.DeleteOutline,
               contentDescription = "Eliminar revendedor",
-              tint = MaterialTheme.colorScheme.error,
+              tint = colorScheme.error,
               modifier = Modifier.size(18.dp),
             )
           }
@@ -528,85 +569,79 @@ private fun ResellerCard(
       }
 
       // Expiration / 30-day cycle status banner
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        color = statusBg.copy(alpha = 0.65f),
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .background(statusBg.copy(alpha = 0.65f), ResellerBannerShape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.Event,
-            contentDescription = null,
-            tint = statusFg,
-            modifier = Modifier.size(16.dp),
-          )
-          Text(
-            text = statusText,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Medium,
-            color = statusFg,
-          )
-        }
+        Icon(
+          imageVector = Icons.Filled.Event,
+          contentDescription = null,
+          tint = statusFg,
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = item.statusText,
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.Medium,
+          color = statusFg,
+        )
       }
 
       // 3-part breakdown: Créditos | Precio c/u | Total
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .background(colorScheme.surfaceVariant.copy(alpha = 0.45f), ResellerInnerShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Créditos",
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = "${reseller.creditsCount}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Créditos",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              text = "${reseller.creditsCount}",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
-          }
-          Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.CenterHorizontally,
-          ) {
-            Text(
-              text = "Valor c/u",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              text = Formatters.formatCurrency(reseller.pricePerCredit),
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-          Column(
-            modifier = Modifier.weight(1.1f),
-            horizontalAlignment = Alignment.End,
-          ) {
-            Text(
-              text = "Total",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              text = Formatters.formatCurrency(reseller.computedTotal),
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.primary,
-            )
-          }
+          Text(
+            text = "Valor c/u",
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = item.unitPriceFormatted,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+        Column(
+          modifier = Modifier.weight(1.1f),
+          horizontalAlignment = Alignment.End,
+        ) {
+          Text(
+            text = "Total",
+            style = MaterialTheme.typography.labelSmall,
+            color = colorScheme.onSurfaceVariant,
+          )
+          Text(
+            text = item.totalFormatted,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = colorScheme.primary,
+          )
         }
       }
 
@@ -614,7 +649,7 @@ private fun ResellerCard(
         Text(
           text = reseller.notes,
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = colorScheme.onSurfaceVariant,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
         )
@@ -626,7 +661,11 @@ private fun ResellerCard(
         verticalAlignment = Alignment.CenterVertically,
       ) {
         FilledTonalIconButton(
-          onClick = onDecreaseCredit,
+          onClick = {
+            if (reseller.creditsCount > 0L) {
+              onAdjustCredits(reseller, reseller.creditsCount - 1L)
+            }
+          },
           enabled = reseller.creditsCount > 0L,
           modifier = Modifier.size(48.dp).testTag("reseller_minus_${reseller.id}"),
         ) {
@@ -636,7 +675,9 @@ private fun ResellerCard(
           )
         }
         FilledTonalIconButton(
-          onClick = onIncreaseCredit,
+          onClick = {
+            onAdjustCredits(reseller, (reseller.creditsCount + 1L).coerceAtMost(1_000_000L))
+          },
           modifier = Modifier.size(48.dp).testTag("reseller_plus_${reseller.id}"),
         ) {
           Icon(
@@ -645,7 +686,7 @@ private fun ResellerCard(
           )
         }
         FilledTonalButton(
-          onClick = onRenew30Days,
+          onClick = { onRenew30Days(reseller) },
           modifier = Modifier.weight(1f).testTag("reseller_renew_${reseller.id}"),
           contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
@@ -658,7 +699,7 @@ private fun ResellerCard(
           Text("+30 días", maxLines = 1)
         }
         OutlinedButton(
-          onClick = onSendWhatsApp,
+          onClick = { onSendWhatsApp(reseller) },
           modifier = Modifier.weight(1f),
           contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
@@ -671,6 +712,5 @@ private fun ResellerCard(
           Text("WhatsApp", maxLines = 1)
         }
       }
-    }
   }
 }

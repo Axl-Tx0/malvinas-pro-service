@@ -147,6 +147,69 @@ object WhatsAppHelper {
     """.trimIndent()
   }
 
+  fun buildAppAccessCredentialsMessage(
+    displayName: String,
+    accountId: String,
+    password: String?,
+    businessName: String,
+  ): String {
+    val appBrand = businessName.ifBlank { UserSettings.DEFAULT_BUSINESS_NAME }
+    val cleanName = displayName.trim().ifBlank { accountId.trim() }
+    val cleanId = accountId.trim()
+    return if (!password.isNullOrBlank()) {
+      """
+      👋 ¡Hola, $cleanName!
+
+      🔐 Te comparto tus datos de acceso para $appBrand:
+      👤 Usuario: $cleanId
+      🔑 Contraseña: $password
+
+      Pasos para entrar:
+      1) Abrí la app e ingresá tu usuario y contraseña de arriba.
+      2) Cuando te pida el PIN aleatorio de 6 dígitos, avisame y te paso el código que me aparece para confirmar tu identidad.
+      """.trimIndent()
+    } else {
+      """
+      👋 ¡Hola, $cleanName!
+
+      🔐 Recordatorio de tu usuario de acceso para $appBrand:
+      👤 Usuario: $cleanId
+
+      Abrí la app e ingresá con tu usuario y contraseña. Si necesitás una clave nueva o tu PIN de verificación, avisame por acá.
+      """.trimIndent()
+    }
+  }
+
+  fun buildVpnAccountDetailsMessage(
+    vpn: VpnAccount,
+    settings: UserSettings = UserSettings(),
+  ): String {
+    val businessName = settings.businessName.ifBlank { UserSettings.DEFAULT_BUSINESS_NAME }
+    val lines = buildList {
+      if (vpn.vpnUsername.isNotBlank()) {
+        add("👤 Usuario: @${vpn.vpnUsername.trim()}")
+      }
+      if (vpn.planName.isNotBlank()) {
+        add("📡 Plan / Servicio: ${vpn.planName.trim()}")
+      }
+      if (vpn.expirationMillis > 0L) {
+        add("📅 Vencimiento: ${Formatters.formatDate(vpn.expirationMillis)}")
+      }
+      if (vpn.amountToCharge > 0.0) {
+        add("💰 Importe: *${Formatters.formatCurrency(vpn.amountToCharge)}*")
+      }
+    }
+    val detailsBlock = lines.joinToString("\n")
+    return """
+      👋 ¡Hola, ${vpn.clientName.trim()}!
+
+      📋 *Datos de tu servicio en $businessName:*
+      $detailsBlock
+
+      Enseguida te paso los datos del método de pago para abonar. 💙
+    """.trimIndent()
+  }
+
   fun buildResellerSummaryMessage(
     reseller: Reseller,
     settings: UserSettings = UserSettings(),

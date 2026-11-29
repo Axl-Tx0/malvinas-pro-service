@@ -18,12 +18,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -77,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -84,6 +90,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.data.model.AccessLogEntry
 import com.example.data.model.AdminPinInboxItem
 import com.example.data.model.AuthorizedUser
+import com.example.data.model.UserSettings
 import com.example.data.repository.AccessControlRepository
 import com.example.util.AccessControlConfig
 import com.example.util.PasswordHasher
@@ -97,7 +104,7 @@ import kotlinx.coroutines.launch
 private data class ShareableCredentials(
   val displayName: String,
   val email: String,
-  val password: String,
+  val password: String?,
   val isReset: Boolean,
 )
 
@@ -112,10 +119,12 @@ private sealed interface AdminUsersUiState {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UserAccessAdminDialog(
-  defaultCountryCode: String,
-  businessName: String,
+  settings: UserSettings,
+  onOpenSettings: () -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val defaultCountryCode = settings.defaultCountryCode
+  val businessName = settings.businessName
   val context = LocalContext.current
   val coroutineScope = rememberCoroutineScope()
   val accessRepo = remember(context) { AccessControlRepository(context) }
@@ -599,6 +608,15 @@ fun UserAccessAdminDialog(
                     historyFilterAccountId = user.email
                     showAccessHistoryDialog = true
                   },
+                  onShareUserAndPayment = {
+                    shareCredentials =
+                      ShareableCredentials(
+                        displayName = user.displayName,
+                        email = user.email,
+                        password = null,
+                        isReset = false,
+                      )
+                  },
                   onEdit = { editingUser = user },
                   onDelete = { deleteTarget = user },
                 )
@@ -730,11 +748,11 @@ fun UserAccessAdminDialog(
   shareCredentials?.let { creds ->
     ShareCredentialsDialog(
       credentials = creds,
-      businessName = businessName,
-      onCopy = { shareText ->
+      settings = settings,
+      onCopy = { label, shareText ->
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Acceso Malvinas Pro", shareText))
-        coroutineScope.launch { snackbarHostState.showSnackbar("Datos de acceso copiados") }
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, shareText))
+        coroutineScope.launch { snackbarHostState.showSnackbar("$label copiados") }
       },
       onShareWhatsApp = { shareText ->
         val opened =
@@ -749,6 +767,10 @@ fun UserAccessAdminDialog(
             snackbarHostState.showSnackbar("No se pudo abrir WhatsApp en este dispositivo")
           }
         }
+      },
+      onOpenSettings = {
+        shareCredentials = null
+        onOpenSettings()
       },
       onDismiss = { shareCredentials = null },
     )
@@ -995,6 +1017,7 @@ private fun AuthorizedUserCard(
   onResetPassword: () -> Unit,
   onUnbindDevice: () -> Unit,
   onViewHistory: () -> Unit,
+  onShareUserAndPayment: () -> Unit,
   onEdit: () -> Unit,
   onDelete: () -> Unit,
 ) {
@@ -1144,6 +1167,16 @@ private fun AuthorizedUserCard(
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+          IconButton(
+            onClick = onShareUserAndPayment,
+            modifier = Modifier.testTag("user_share_payment_${user.email}"),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.Send,
+              contentDescription = "Enviar datos de usuario y método de pago a ${user.displayName}",
+              tint = MaterialTheme.colorScheme.tertiary,
+            )
+          }
           IconButton(
             onClick = onViewHistory,
             modifier = Modifier.testTag("user_history_${user.email}"),
@@ -1635,52 +1668,114 @@ private fun ResetPasswordDialog(
 @Composable
 private fun ShareCredentialsDialog(
   credentials: ShareableCredentials,
-  businessName: String,
-  onCopy: (String) -> Unit,
+  settings: UserSettings,
+  onCopy: (label: String, text: String) -> Unit,
   onShareWhatsApp: (String) -> Unit,
+  onOpenSettings: () -> Unit,
   onDismiss: () -> Unit,
 ) {
-  val appBrand = businessName.ifBlank { "Malvinas Pro Service" }
-  val shareMessage =
+  val appBrand = settings.businessName.ifBlank { "Malvinas Pro Service" }
+  val hasPassword = !credentials.password.isNullOrBlank()
+  var step1Sent by remember(credentials) { mutableStateOf(false) }
+  var step2Sent by remember(credentials) { mutableStateOf(false) }
+
+  val shareUserMessage =
     remember(credentials, appBrand) {
-      """
-      👋 ¡Hola, ${credentials.displayName}!
+      WhatsAppHelper.buildAppAccessCredentialsMessage(
+        displayName = credentials.displayName,
+        accountId = credentials.email,
+        password = credentials.password,
+        businessName = appBrand,
+      )
+    }
 
-      🔐 Te comparto tus datos de acceso para $appBrand:
-      👤 Usuario: ${credentials.email}
-      🔑 Contraseña: ${credentials.password}
+  val paymentMessage =
+    remember(credentials, settings) {
+      WhatsAppHelper.buildStandalonePaymentInfoMessage(
+        settings = settings,
+        recipientName = credentials.displayName,
+      )
+    }
 
-      Pasos para entrar:
-      1) Abrí la app e ingresá tu usuario y contraseña de arriba.
-      2) Cuando te pida el PIN aleatorio de 6 dígitos, avisame y te paso el código que me aparece para confirmar tu identidad.
-      """.trimIndent()
+  val dialogTitle =
+    when {
+      credentials.isReset -> "Contraseña actualizada"
+      hasPassword -> "Enviar datos y método de pago"
+      else -> "Compartir acceso y pago"
     }
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = {
-      Text(
-        if (credentials.isReset) "Contraseña actualizada" else "Credenciales listas para compartir"
-      )
-    },
+    title = { Text(dialogTitle) },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column(
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
         Text(
           text =
-            "Guardá o compartí estos datos ahora. Cuando la persona ingrese con su usuario y contraseña, te aparecerá un PIN aleatorio de 6 dígitos en tu pantalla.",
+            if (hasPassword) {
+              "Primero enviá los datos de acceso del usuario y luego el método de pago en un segundo mensaje."
+            } else {
+              "Enviá el recordatorio de su usuario y luego tus datos de cobro por WhatsApp."
+            },
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        // Step 1: User account data
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = RoundedCornerShape(12.dp),
-          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+          border =
+            BorderStroke(
+              1.dp,
+              if (step1Sent) MaterialTheme.colorScheme.tertiary
+              else MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+            ),
         ) {
           Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  imageVector = if (step1Sent) Icons.Filled.CheckCircle else Icons.Filled.Key,
+                  contentDescription = null,
+                  tint = if (step1Sent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(16.dp),
+                )
+                Text(
+                  text = "Paso 1 · Datos del usuario",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = if (step1Sent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                )
+              }
+              if (step1Sent) {
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = MaterialTheme.colorScheme.tertiaryContainer,
+                ) {
+                  Text(
+                    text = "Enviado",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                  )
+                }
+              }
+            }
             Text(
               text = "Nombre: ${credentials.displayName}",
               style = MaterialTheme.typography.titleSmall,
@@ -1691,38 +1786,189 @@ private fun ShareCredentialsDialog(
               style = MaterialTheme.typography.bodyMedium,
               fontFamily = FontFamily.Monospace,
             )
-            Text(
-              text = "Contraseña: ${credentials.password}",
-              style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.Bold,
-              fontFamily = FontFamily.Monospace,
-              color = MaterialTheme.colorScheme.primary,
-            )
+            if (hasPassword) {
+              Text(
+                text = "Contraseña: ${credentials.password}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Button(
+                onClick = {
+                  step1Sent = true
+                  onShareWhatsApp(shareUserMessage)
+                },
+                modifier = Modifier.weight(1f).height(48.dp).testTag("share_credentials_whatsapp_button"),
+                shape = RoundedCornerShape(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.AutoMirrored.Filled.Send,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (step1Sent) "Reenviar datos" else "1. Enviar datos",
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+              OutlinedButton(
+                onClick = { onCopy("Datos de acceso", shareUserMessage) },
+                modifier = Modifier.height(48.dp).testTag("copy_credentials_button"),
+                shape = RoundedCornerShape(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.ContentCopy,
+                  contentDescription = "Copiar datos de acceso",
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+            }
           }
         }
-        Button(
-          onClick = { onShareWhatsApp(shareMessage) },
-          modifier = Modifier.fillMaxWidth().testTag("share_credentials_whatsapp_button"),
+
+        // Step 2: Payment method
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f),
+          border =
+            BorderStroke(
+              1.dp,
+              if (step1Sent && !step2Sent && settings.hasPaymentInfo) MaterialTheme.colorScheme.tertiary
+              else MaterialTheme.colorScheme.outlineVariant,
+            ),
         ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.Send,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Enviar por WhatsApp")
-        }
-        OutlinedButton(
-          onClick = { onCopy(shareMessage) },
-          modifier = Modifier.fillMaxWidth().testTag("copy_credentials_button"),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.ContentCopy,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Copiar acceso")
+          Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  imageVector = if (step2Sent) Icons.Filled.CheckCircle else Icons.Filled.AccountBalance,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.tertiary,
+                  modifier = Modifier.size(16.dp),
+                )
+                Text(
+                  text = "Paso 2 · Método de pago",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.tertiary,
+                )
+              }
+              if (step2Sent) {
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = MaterialTheme.colorScheme.tertiaryContainer,
+                ) {
+                  Text(
+                    text = "Enviado",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                  )
+                }
+              }
+            }
+
+            if (settings.hasPaymentInfo) {
+              val paymentSummaryLines =
+                listOfNotNull(
+                  settings.paymentBankOrWallet.takeIf { it.isNotBlank() }?.let { "Medio: $it" },
+                  settings.paymentAlias.takeIf { it.isNotBlank() }?.let { "Alias: $it" },
+                  settings.paymentCbuCvu.takeIf { it.isNotBlank() }?.let { "CBU/CVU: $it" },
+                  settings.paymentHolderName.takeIf { it.isNotBlank() }?.let { "Titular: $it" },
+                )
+              Text(
+                text = paymentSummaryLines.joinToString("\n"),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Button(
+                  onClick = {
+                    step2Sent = true
+                    onShareWhatsApp(paymentMessage)
+                  },
+                  modifier =
+                    Modifier.weight(1f)
+                      .height(48.dp)
+                      .testTag("share_credentials_payment_whatsapp_button"),
+                  shape = RoundedCornerShape(10.dp),
+                  colors =
+                    ButtonDefaults.buttonColors(
+                      containerColor = MaterialTheme.colorScheme.tertiary,
+                      contentColor = MaterialTheme.colorScheme.onTertiary,
+                    ),
+                ) {
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Send,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(
+                    text = if (step2Sent) "Reenviar pago" else "2. Enviar pago",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                OutlinedButton(
+                  onClick = { onCopy("Datos de cobro", paymentMessage) },
+                  modifier = Modifier.height(48.dp).testTag("copy_credentials_payment_button"),
+                  shape = RoundedCornerShape(10.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.ContentCopy,
+                    contentDescription = "Copiar método de pago",
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+            } else {
+              Text(
+                text = "Todavía no cargaste tu Alias o CBU/CVU en Ajustes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              OutlinedButton(
+                onClick = onOpenSettings,
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("share_credentials_configure_payment_button"),
+                shape = RoundedCornerShape(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Settings,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Configurar datos de pago")
+              }
+            }
+          }
         }
       }
     },
