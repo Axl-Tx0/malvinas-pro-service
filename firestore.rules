@@ -122,6 +122,8 @@ service cloud.firestore {
              (!('paymentPromiseNote' in data) || (data.paymentPromiseNote is string && data.paymentPromiseNote.size() <= 160)) &&
              (!('statusTag' in data) || (data.statusTag is string && data.statusTag.size() <= 40)) &&
              (!('referredBy' in data) || (data.referredBy is string && data.referredBy.size() <= 80)) &&
+             (!('clientSegment' in data) || (data.clientSegment is string && (data.clientSegment == 'individual' || data.clientSegment == 'group'))) &&
+             (!('archived' in data) || data.archived is bool) &&
              (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
     }
 
@@ -213,6 +215,20 @@ service cloud.firestore {
              data.price is number && data.price >= 0 && data.price <= 1000000000 &&
              data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 365 &&
              data.targetType is string && (data.targetType == 'client' || data.targetType == 'reseller');
+    }
+
+    function isValidRecurringExpense(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             (!('category' in data) || (data.category is string && data.category.size() <= 50)) &&
+             data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+             data.dueDay is int && data.dueDay >= 1 && data.dueDay <= 31 &&
+             data.active is bool &&
+             (!('lastAppliedMonthKey' in data) || (
+               data.lastAppliedMonthKey is string &&
+               (data.lastAppliedMonthKey == '' || data.lastAppliedMonthKey.matches('^[0-9]{4}-[0-9]{2}$'))
+             )) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300));
     }
 
     function isValidAccessLog(data) {
@@ -495,7 +511,7 @@ service cloud.firestore {
                            'userId', 'profileType', 'clientName', 'clientPhone', 'vpnUsername', 'planName',
                            'amountToCharge', 'expirationMillis', 'isPaid',
                            'notifyOneDayBefore', 'paymentPromiseMillis', 'paymentPromiseNote',
-                           'statusTag', 'referredBy', 'notes', 'createdAt', 'updatedAt'
+                           'statusTag', 'referredBy', 'clientSegment', 'archived', 'notes', 'createdAt', 'updatedAt'
                          ]) &&
                          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
                          incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
@@ -511,7 +527,7 @@ service cloud.firestore {
                            'profileType', 'clientName', 'clientPhone', 'vpnUsername', 'planName',
                            'amountToCharge', 'expirationMillis', 'isPaid',
                            'notifyOneDayBefore', 'paymentPromiseMillis', 'paymentPromiseNote',
-                           'statusTag', 'referredBy', 'notes', 'updatedAt'
+                           'statusTag', 'referredBy', 'clientSegment', 'archived', 'notes', 'updatedAt'
                          ]);
 
         allow delete: if isActiveOwner(userId) && isValidId(vpnId);
@@ -578,6 +594,38 @@ service cloud.firestore {
                          ]);
 
         allow delete: if isActiveOwner(userId) && isValidId(planId);
+      }
+
+      match /recurringExpenses/{expenseId} {
+        allow list: if isActiveOwner(userId);
+        allow get: if isActiveOwner(userId) && isValidId(expenseId);
+
+        allow create: if isActiveOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'amount', 'dueDay',
+                           'active', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'category', 'amount', 'dueDay',
+                           'active', 'lastAppliedMonthKey', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidRecurringExpense(incoming(), userId);
+
+        allow update: if isActiveOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidRecurringExpense(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'amount', 'dueDay',
+                           'active', 'lastAppliedMonthKey', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isActiveOwner(userId) && isValidId(expenseId);
       }
 
       match /settings/{settingId} {

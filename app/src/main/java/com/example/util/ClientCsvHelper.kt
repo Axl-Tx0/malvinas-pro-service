@@ -45,15 +45,17 @@ object ClientCsvHelper {
     val sb = StringBuilder(accounts.size * 96 + 128)
     // UTF-8 BOM so Microsoft Excel on Windows/Android opens accents correctly
     sb.append('\uFEFF')
-    sb.appendLine("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Referido por;Notas")
+    sb.appendLine("Nombre;Usuario;Teléfono;Tipo;Plan;Monto;Vencimiento;Pagado;Etiqueta;Referido por;Notas")
     accounts.forEach { vpn ->
       val amountText = String.format(Locale.US, "%.2f", vpn.amountToCharge.coerceAtLeast(0.0))
       val expText =
         if (vpn.expirationMillis > 0L) Formatters.formatDate(vpn.expirationMillis) else ""
       val paidText = if (vpn.isPaid) "SI" else "NO"
+      val segmentText = if (vpn.isGroupClient) "Grupo" else "Individual"
       sb.append(escapeCsvCell(vpn.clientName)).append(';')
       sb.append(escapeCsvCell(vpn.vpnUsername)).append(';')
       sb.append(escapeCsvCell(vpn.clientPhone)).append(';')
+      sb.append(segmentText).append(';')
       sb.append(escapeCsvCell(vpn.planName)).append(';')
       sb.append(amountText).append(';')
       sb.append(expText).append(';')
@@ -147,6 +149,7 @@ object ClientCsvHelper {
           .ifBlank { deriveUsername(clientName, accounts.size + 1) }
           .take(60)
       val clientPhone = cellAt(cells, columns.phoneIdx).take(30)
+      val clientSegment = parseClientSegment(cellAt(cells, columns.segmentIdx))
       val planName = cellAt(cells, columns.planIdx).take(60)
       val amount = parseAmount(cellAt(cells, columns.amountIdx)).coerceIn(0.0, 1_000_000_000.0)
       val expirationMillis =
@@ -169,6 +172,7 @@ object ClientCsvHelper {
           notifyOneDayBefore = true,
           statusTag = statusTag,
           referredBy = referredBy,
+          clientSegment = clientSegment,
           notes = notes,
         )
       )
@@ -185,6 +189,7 @@ object ClientCsvHelper {
     val nameIdx: Int,
     val usernameIdx: Int,
     val phoneIdx: Int,
+    val segmentIdx: Int,
     val planIdx: Int,
     val amountIdx: Int,
     val expirationIdx: Int,
@@ -199,6 +204,7 @@ object ClientCsvHelper {
       nameIdx = 0,
       usernameIdx = 1,
       phoneIdx = 2,
+      segmentIdx = -1,
       planIdx = 3,
       amountIdx = 4,
       expirationIdx = 5,
@@ -223,6 +229,10 @@ object ClientCsvHelper {
     val phoneIdx =
       normalized.indexOfFirst { h ->
         h.contains("tel") || h.contains("cel") || h.contains("whatsapp") || h == "phone" || h == "clientphone"
+      }
+    val segmentIdx =
+      normalized.indexOfFirst { h ->
+        h == "tipo" || h.contains("segment") || h == "grupo" || h == "modalidad" || h == "clientsegment"
       }
     val planIdx =
       normalized.indexOfFirst { h ->
@@ -257,6 +267,7 @@ object ClientCsvHelper {
       nameIdx = nameIdx,
       usernameIdx = usernameIdx,
       phoneIdx = phoneIdx,
+      segmentIdx = segmentIdx,
       planIdx = planIdx,
       amountIdx = amountIdx,
       expirationIdx = expirationIdx,
@@ -443,5 +454,14 @@ object ClientCsvHelper {
   private fun parsePaidFlag(raw: String): Boolean {
     val norm = Formatters.normalizeForSearch(raw)
     return norm == "si" || norm == "yes" || norm == "true" || norm == "1" || norm == "pagado" || norm == "al dia"
+  }
+
+  private fun parseClientSegment(raw: String): String {
+    val norm = Formatters.normalizeForSearch(raw)
+    return if (norm.contains("grup") || norm == "group") {
+      VpnAccount.SEGMENT_GROUP
+    } else {
+      VpnAccount.SEGMENT_INDIVIDUAL
+    }
   }
 }

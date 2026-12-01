@@ -2,6 +2,7 @@ package com.example.util
 
 import com.example.data.model.FinancialTransaction
 import com.example.data.model.ProfileType
+import com.example.data.model.RecurringExpense
 import com.example.data.model.Reseller
 import com.example.data.model.ServicePlan
 import com.example.data.model.TransactionType
@@ -22,6 +23,7 @@ data class CloudBackupPayload(
   val vpnAccounts: List<VpnAccount> = emptyList(),
   val resellers: List<Reseller> = emptyList(),
   val servicePlans: List<ServicePlan> = emptyList(),
+  val recurringExpenses: List<RecurringExpense> = emptyList(),
 ) {
   companion object {
     const val CURRENT_SCHEMA_VERSION = 1
@@ -91,6 +93,8 @@ object CloudBackupHelper {
           put("paymentPromiseNote", vpn.paymentPromiseNote)
           put("statusTag", vpn.statusTag)
           put("referredBy", vpn.referredBy)
+          put("clientSegment", VpnAccount.normalizeSegment(vpn.clientSegment))
+          put("archived", vpn.archived)
           put("notes", vpn.notes)
         }
       )
@@ -126,6 +130,22 @@ object CloudBackupHelper {
       )
     }
     root.put("servicePlans", plansArray)
+
+    val recurringArray = JSONArray()
+    payload.recurringExpenses.forEach { expense ->
+      recurringArray.put(
+        JSONObject().apply {
+          put("title", expense.title)
+          put("category", expense.category)
+          put("amount", expense.amount)
+          put("dueDay", expense.dueDay)
+          put("active", expense.active)
+          put("lastAppliedMonthKey", expense.lastAppliedMonthKey)
+          put("notes", expense.notes)
+        }
+      )
+    }
+    root.put("recurringExpenses", recurringArray)
 
     return root.toString(2)
   }
@@ -224,6 +244,8 @@ object CloudBackupHelper {
             paymentPromiseNote = obj.optString("paymentPromiseNote", "").trim().take(160),
             statusTag = obj.optString("statusTag", "").trim().take(40),
             referredBy = obj.optString("referredBy", "").trim().take(80),
+            clientSegment = VpnAccount.normalizeSegment(obj.optString("clientSegment", VpnAccount.SEGMENT_INDIVIDUAL)),
+            archived = obj.optBoolean("archived", false),
             notes = obj.optString("notes", "").trim().take(300),
           )
         )
@@ -273,6 +295,28 @@ object CloudBackupHelper {
         )
       }
 
+      val recurringExpenses = mutableListOf<RecurringExpense>()
+      val recurringArray = root.optJSONArray("recurringExpenses") ?: JSONArray()
+      for (i in 0 until recurringArray.length()) {
+        val obj = recurringArray.optJSONObject(i) ?: continue
+        val title = obj.optString("title", "").trim().take(100)
+        val amount = obj.optDouble("amount", 0.0)
+        if (title.isBlank() || amount <= 0.0) continue
+        val rawMonthKey = obj.optString("lastAppliedMonthKey", "").trim()
+        val safeMonthKey = if (MONTH_KEY_REGEX.matches(rawMonthKey)) rawMonthKey else ""
+        recurringExpenses.add(
+          RecurringExpense(
+            title = title,
+            category = obj.optString("category", "Servidores").trim().take(50),
+            amount = amount.coerceAtMost(1_000_000_000.0),
+            dueDay = obj.optLong("dueDay", 1L).coerceIn(1L, 31L),
+            active = obj.optBoolean("active", true),
+            lastAppliedMonthKey = safeMonthKey,
+            notes = obj.optString("notes", "").trim().take(300),
+          )
+        )
+      }
+
       Result.success(
         CloudBackupPayload(
           schemaVersion = schemaVersion,
@@ -283,6 +327,7 @@ object CloudBackupHelper {
           vpnAccounts = vpnAccounts,
           resellers = resellers,
           servicePlans = servicePlans,
+          recurringExpenses = recurringExpenses,
         )
       )
     } catch (e: Exception) {

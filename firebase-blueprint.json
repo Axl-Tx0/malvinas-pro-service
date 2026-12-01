@@ -191,11 +191,20 @@
         },
         "statusTag": {
           "type": "string",
-          "description": "Optional quick status tag (e.g. VIP, Debe saldo, Paga fin de mes), up to 40 characters."
+          "description": "Optional quick status tag (e.g. VIP, Paga fin de mes, Prioridad), up to 40 characters."
         },
         "referredBy": {
           "type": "string",
           "description": "Optional referrer client name or username for referral tracking, up to 80 characters."
+        },
+        "clientSegment": {
+          "type": "string",
+          "enum": ["individual", "group"],
+          "description": "Optional client billing segment: individual (e.g. $8.000) or group (e.g. $4.000 monthly group)."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the client is archived/inactive (excluded from active pending totals, alerts, and group lists)."
         },
         "notes": {
           "type": "string",
@@ -597,6 +606,32 @@
         "updatedAt"
       ]
     },
+    "RecurringExpense": {
+      "title": "RecurringExpense",
+      "description": "User-defined fixed monthly operating expense (e.g. VPS server, panel, internet) that can be posted to monthly transactions in one tap.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "dueDay": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "lastAppliedMonthKey": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "amount",
+        "dueDay",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "AccessLogEntry": {
       "title": "AccessLogEntry",
       "description": "Immutable login and verification audit record readable only by Admin.",
@@ -641,6 +676,10 @@
     "/users/{userId}/servicePlans/{planId}": {
       "schema": { "$ref": "#/entities/ServicePlan" },
       "description": "User-owned saved plans and price presets for rapid client and reseller creation."
+    },
+    "/users/{userId}/recurringExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/RecurringExpense" },
+      "description": "User-owned recurring monthly fixed expenses (servers, panels, infrastructure)."
     },
     "/users/{userId}/settings/{settingId}": {
       "schema": { "$ref": "#/entities/UserSettings" },

@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
@@ -127,6 +128,9 @@ fun SettingsScreen(
   var businessName by remember(saved) { mutableStateOf(saved.businessName) }
   var defaultCountryCode by remember(saved) { mutableStateOf(saved.defaultCountryCode) }
   var vpnTemplate by remember(saved) { mutableStateOf(saved.whatsappVpnTemplate) }
+  var groupTemplate by remember(saved) {
+    mutableStateOf(saved.whatsappClientTemplate.ifBlank { UserSettings.DEFAULT_CLIENT_TEMPLATE })
+  }
   var reminderHour by remember(saved) { mutableIntStateOf(saved.reminderHour.toInt().coerceIn(0, 23)) }
   var defaultVpnDaysText by remember(saved) { mutableStateOf(saved.defaultVpnDays.coerceIn(1L, 365L).toString()) }
   var autoRecordIncome by remember(saved) { mutableStateOf(saved.autoRecordIncomeOnPay) }
@@ -137,13 +141,12 @@ fun SettingsScreen(
   var paymentLink by remember(saved) { mutableStateOf(saved.paymentLink) }
 
   val parsedVpnDays = defaultVpnDaysText.toIntOrNull()?.coerceIn(1, 365) ?: 30
-  val preservedClientTemplate = saved.whatsappClientTemplate.ifBlank { UserSettings.DEFAULT_CLIENT_TEMPLATE }
   val draftSettings =
     remember(
       saved.id,
       saved.userId,
       businessName,
-      preservedClientTemplate,
+      groupTemplate,
       vpnTemplate,
       defaultCountryCode,
       reminderHour,
@@ -159,7 +162,7 @@ fun SettingsScreen(
         id = saved.id,
         userId = saved.userId,
         businessName = businessName,
-        whatsappClientTemplate = preservedClientTemplate,
+        whatsappClientTemplate = groupTemplate,
         whatsappVpnTemplate = vpnTemplate,
         defaultCountryCode = defaultCountryCode.filter { it.isDigit() },
         reminderHour = reminderHour.toLong(),
@@ -177,6 +180,7 @@ fun SettingsScreen(
     remember(draftSettings, saved) {
       draftSettings.businessName.trim() != saved.businessName.trim() ||
         draftSettings.whatsappVpnTemplate.trim() != saved.whatsappVpnTemplate.trim() ||
+        draftSettings.whatsappClientTemplate.trim() != saved.whatsappClientTemplate.trim() ||
         draftSettings.defaultCountryCode != saved.defaultCountryCode ||
         draftSettings.reminderHour != saved.reminderHour ||
         draftSettings.defaultVpnDays != saved.defaultVpnDays ||
@@ -194,7 +198,20 @@ fun SettingsScreen(
         clientName = "Carlos",
         vpnUsername = "carlos_01",
         planName = "Internet Ilimitado",
-        amountToCharge = 8500.0,
+        amountToCharge = VpnAccount.DEFAULT_INDIVIDUAL_FEE,
+        clientSegment = VpnAccount.SEGMENT_INDIVIDUAL,
+        expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 1),
+      )
+    }
+
+  val sampleGroupVpn =
+    remember {
+      VpnAccount(
+        clientName = "Lucía",
+        vpnUsername = "lucia_grupo",
+        planName = "Grupo Mensual",
+        amountToCharge = VpnAccount.DEFAULT_GROUP_FEE,
+        clientSegment = VpnAccount.SEGMENT_GROUP,
         expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 1),
       )
     }
@@ -202,6 +219,11 @@ fun SettingsScreen(
   val vpnPreview =
     remember(draftSettings) {
       WhatsAppHelper.buildVpnReminderMessage(sampleVpn, draftSettings)
+    }
+
+  val groupPreview =
+    remember(draftSettings) {
+      WhatsAppHelper.buildVpnReminderMessage(sampleGroupVpn, draftSettings)
     }
 
   LazyColumn(
@@ -438,50 +460,18 @@ fun SettingsScreen(
               modifier = Modifier.padding(12.dp),
             )
           }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            OutlinedButton(
-              onClick = { onTestWhatsAppMessage(paymentPreview, draftSettings.defaultCountryCode) },
-              modifier = Modifier.weight(1f).testTag("settings_test_payment_whatsapp_button"),
-              shape = RoundedCornerShape(12.dp),
-            ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Filled.Send,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Probar en WhatsApp", maxLines = 1)
-            }
-            Button(
-              onClick = { onSaveSettings(draftSettings) },
-              modifier = Modifier.weight(1f).testTag("settings_save_payment_info_button"),
-              shape = RoundedCornerShape(12.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Save,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Guardar datos", maxLines = 1)
-            }
-          }
-        } else {
-          Button(
-            onClick = { onSaveSettings(draftSettings) },
-            modifier = Modifier.fillMaxWidth().testTag("settings_save_payment_info_button"),
+          OutlinedButton(
+            onClick = { onTestWhatsAppMessage(paymentPreview, draftSettings.defaultCountryCode) },
+            modifier = Modifier.fillMaxWidth().testTag("settings_test_payment_whatsapp_button"),
             shape = RoundedCornerShape(12.dp),
           ) {
             Icon(
-              imageVector = Icons.Filled.Save,
+              imageVector = Icons.AutoMirrored.Filled.Send,
               contentDescription = null,
               modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Guardar datos de cobro")
+            Text("Probar en WhatsApp", maxLines = 1)
           }
         }
       }
@@ -490,8 +480,8 @@ fun SettingsScreen(
     item(key = "settings_whatsapp_template", contentType = "settings_card") {
       WhatsAppTemplateSectionCard(
         icon = Icons.Filled.People,
-        title = "Mensaje WhatsApp — Clientes",
-        subtitle = "Se envía desde la pestaña Clientes y desde la notificación 1 día antes.",
+        title = "Mensaje WhatsApp — Clientes Individuales ($8.000)",
+        subtitle = "Se usa para clientes Individuales al cobrar por WhatsApp y en avisos 1 día antes.",
         template = vpnTemplate,
         onTemplateChange = { if (it.length <= 1500) vpnTemplate = it },
         variables = VPN_VARIABLES,
@@ -502,6 +492,25 @@ fun SettingsScreen(
         onResetTemplate = { vpnTemplate = UserSettings.DEFAULT_VPN_TEMPLATE },
         onTestWhatsApp = {
           onTestWhatsAppMessage(vpnPreview, draftSettings.defaultCountryCode)
+        },
+      )
+    }
+
+    item(key = "settings_whatsapp_group_template", contentType = "settings_card") {
+      WhatsAppTemplateSectionCard(
+        icon = Icons.Filled.Groups,
+        title = "Mensaje WhatsApp — Clientes del Grupo ($4.000)",
+        subtitle = "Se usa automáticamente cuando el cliente está marcado como tipo Grupo.",
+        template = groupTemplate,
+        onTemplateChange = { if (it.length <= 1500) groupTemplate = it },
+        variables = VPN_VARIABLES,
+        previewText = groupPreview,
+        inputTestTag = "settings_group_template_input",
+        resetTestTag = "reset_group_template_button",
+        testWhatsAppTestTag = "test_group_whatsapp_button",
+        onResetTemplate = { groupTemplate = UserSettings.DEFAULT_CLIENT_TEMPLATE },
+        onTestWhatsApp = {
+          onTestWhatsAppMessage(groupPreview, draftSettings.defaultCountryCode)
         },
       )
     }
@@ -685,6 +694,7 @@ fun SettingsScreen(
             businessName = UserSettings.DEFAULT_BUSINESS_NAME
             defaultCountryCode = ""
             vpnTemplate = UserSettings.DEFAULT_VPN_TEMPLATE
+            groupTemplate = UserSettings.DEFAULT_CLIENT_TEMPLATE
             reminderHour = 9
             defaultVpnDaysText = "30"
             autoRecordIncome = true

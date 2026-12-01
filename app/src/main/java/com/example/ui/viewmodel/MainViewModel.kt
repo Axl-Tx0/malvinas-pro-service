@@ -6,13 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.FinancialTransaction
 import com.example.data.model.ProfileType
-import com.example.data.model.RemoteAppConfig
+import com.example.data.model.RecurringExpense
 import com.example.data.model.Reseller
 import com.example.data.model.ServicePlan
 import com.example.data.model.TransactionType
 import com.example.data.model.UserSettings
 import com.example.data.model.VpnAccount
 import com.example.data.repository.MalvinasRepository
+import kotlin.math.roundToLong
 import com.example.util.CloudBackupHelper
 import com.example.util.CloudBackupPayload
 import com.example.util.Formatters
@@ -59,10 +60,18 @@ data class MonthlySummary(
   val vpnPaidCount: Int = 0,
   val vpnUnpaidCount: Int = 0,
   val vpnDueSoonCount: Int = 0,
+  val vpnDueSoonAmount: Double = 0.0,
   val vpnPromiseCount: Int = 0,
   val vpnPromiseDueTodayCount: Int = 0,
   val vpnPendingAmount: Double = 0.0,
   val vpnReferredCount: Int = 0,
+  val vpnArchivedCount: Int = 0,
+  val vpnGroupCount: Int = 0,
+  val vpnIndividualCount: Int = 0,
+  val vpnGroupMonthlyProjection: Double = 0.0,
+  val vpnIndividualMonthlyProjection: Double = 0.0,
+  val pendingRecurringExpensesCount: Int = 0,
+  val pendingRecurringExpensesAmount: Double = 0.0,
   val resellerCount: Int = 0,
   val resellerDueSoonCount: Int = 0,
   val totalResellerCredits: Long = 0L,
@@ -82,6 +91,7 @@ data class DashboardData(
   val resellers: List<Reseller> = emptyList(),
   val allResellers: List<Reseller> = emptyList(),
   val servicePlans: List<ServicePlan> = emptyList(),
+  val recurringExpenses: List<RecurringExpense> = emptyList(),
   val summary: MonthlySummary,
   val settings: UserSettings = UserSettings(),
 )
@@ -91,9 +101,6 @@ data class CloudSyncUiState(
   val isSyncing: Boolean = false,
   val lastReport: MalvinasRepository.CloudSyncReport? = null,
   val lastError: String? = null,
-  val isCheckingLiveConfig: Boolean = false,
-  val liveRemoteConfig: RemoteAppConfig? = null,
-  val lastLiveCheckMillis: Long = 0L,
 )
 
 class MainViewModel(
@@ -157,6 +164,17 @@ class MainViewModel(
         initialValue = UiState.Loading,
       )
 
+  private val recurringExpensesState: StateFlow<UiState<List<RecurringExpense>>> =
+    repository
+      .observeRecurringExpenses(currentUserId)
+      .map<List<RecurringExpense>, UiState<List<RecurringExpense>>> { UiState.Success(it) }
+      .catch { error -> emit(UiState.Error(unwrapFirestoreMessage(error, "gastos fijos"))) }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = UiState.Loading,
+      )
+
   private val settingsState: StateFlow<UiState<UserSettings>> =
     repository
       .observeUserSettings(currentUserId)
@@ -170,20 +188,22 @@ class MainViewModel(
 
   private val filterState = combine(_activeProfile, _selectedMonthKey, ::Pair)
   private val catalogTripleState = combine(vpnState, resellersState, servicePlansState, ::Triple)
+  private val configPairState = combine(recurringExpensesState, settingsState, ::Pair)
 
   val dashboardState: StateFlow<UiState<DashboardData>> =
     combine(
         filterState,
         transactionsState,
         catalogTripleState,
-        settingsState,
-      ) { (profile, monthKey), txUi, (vpnUi, resellersUi, plansUi), userSettingsUi ->
+        configPairState,
+      ) { (profile, monthKey), txUi, (vpnUi, resellersUi, plansUi), (recurringUi, userSettingsUi) ->
         val firstError =
           listOfNotNull(
               (txUi as? UiState.Error)?.message,
               (vpnUi as? UiState.Error)?.message,
               (resellersUi as? UiState.Error)?.message,
               (plansUi as? UiState.Error)?.message,
+              (recurringUi as? UiState.Error)?.message,
               (userSettingsUi as? UiState.Error)?.message,
             )
             .firstOrNull()
@@ -195,11 +215,13 @@ class MainViewModel(
             vpnUi is UiState.Success &&
             resellersUi is UiState.Success &&
             plansUi is UiState.Success &&
+            recurringUi is UiState.Success &&
             userSettingsUi is UiState.Success
         ) {
           val profileAllTx = txUi.data
           val profileVpns = vpnUi.data
           val profileResellers = resellersUi.data
+          val recurringExpenses = recurringUi.data
           val startOfToday = Formatters.startOfLocalDayMillis()
 
           val profileTx = ArrayList<FinancialTransaction>()
@@ -219,11 +241,28 @@ class MainViewModel(
           var vpnPaidCount = 0
           var vpnUnpaidCount = 0
           var vpnDueSoonCount = 0
+          var vpnDueSoonAmount = 0.0
           var vpnPromiseCount = 0
           var vpnPromiseDueTodayCount = 0
           var vpnPendingAmount = 0.0
           var vpnReferredCount = 0
+          var vpnArchivedCount = 0
+          var vpnGroupCount = 0
+          var vpnIndividualCount = 0
+          var vpnGroupMonthlyProjection = 0.0
+          var vpnIndividualMonthlyProjection = 0.0
           for (vpn in profileVpns) {
+            if (vpn.archived) {
+              vpnArchivedCount++
+              continue
+            }
+            if (vpn.isGroupClient) {
+              vpnGroupCount++
+              vpnGroupMonthlyProjection += vpn.amountToCharge.coerceAtLeast(0.0)
+            } else {
+              vpnIndividualCount++
+              vpnIndividualMonthlyProjection += vpn.amountToCharge.coerceAtLeast(0.0)
+            }
             if (vpn.referredBy.isNotBlank()) vpnReferredCount++
             if (vpn.isPaid) {
               vpnPaidCount++
@@ -232,6 +271,7 @@ class MainViewModel(
               vpnPendingAmount += vpn.amountToCharge
               if (Formatters.daysUntilLocalDayFromStart(vpn.expirationMillis, startOfToday) <= 1) {
                 vpnDueSoonCount++
+                vpnDueSoonAmount += vpn.amountToCharge.coerceAtLeast(0.0)
               }
               if (vpn.paymentPromiseMillis > 0L) {
                 vpnPromiseCount++
@@ -239,6 +279,15 @@ class MainViewModel(
                   vpnPromiseDueTodayCount++
                 }
               }
+            }
+          }
+
+          var pendingRecurringCount = 0
+          var pendingRecurringAmount = 0.0
+          for (exp in recurringExpenses) {
+            if (exp.active && !exp.isAppliedForMonth(monthKey)) {
+              pendingRecurringCount++
+              pendingRecurringAmount += exp.amount
             }
           }
 
@@ -256,7 +305,6 @@ class MainViewModel(
             }
           }
 
-          // Compute monthly history once (profileAllTx === txUi.data) instead of twice
           val monthlyHistory =
             buildMonthlyHistory(
               transactions = profileAllTx,
@@ -277,6 +325,7 @@ class MainViewModel(
               resellers = profileResellers,
               allResellers = resellersUi.data,
               servicePlans = plansUi.data,
+              recurringExpenses = recurringExpenses,
               summary =
                 MonthlySummary(
                   totalIncome = income,
@@ -285,10 +334,18 @@ class MainViewModel(
                   vpnPaidCount = vpnPaidCount,
                   vpnUnpaidCount = vpnUnpaidCount,
                   vpnDueSoonCount = vpnDueSoonCount,
+                  vpnDueSoonAmount = vpnDueSoonAmount,
                   vpnPromiseCount = vpnPromiseCount,
                   vpnPromiseDueTodayCount = vpnPromiseDueTodayCount,
                   vpnPendingAmount = vpnPendingAmount,
                   vpnReferredCount = vpnReferredCount,
+                  vpnArchivedCount = vpnArchivedCount,
+                  vpnGroupCount = vpnGroupCount,
+                  vpnIndividualCount = vpnIndividualCount,
+                  vpnGroupMonthlyProjection = vpnGroupMonthlyProjection,
+                  vpnIndividualMonthlyProjection = vpnIndividualMonthlyProjection,
+                  pendingRecurringExpensesCount = pendingRecurringCount,
+                  pendingRecurringExpensesAmount = pendingRecurringAmount,
                   resellerCount = profileResellers.size,
                   resellerDueSoonCount = resellerDueSoonCount,
                   totalResellerCredits = totalResellerCredits,
@@ -400,11 +457,14 @@ class MainViewModel(
     statusTag: String = "",
     referredBy: String = "",
     notes: String,
+    clientSegment: String = existing?.clientSegment ?: VpnAccount.SEGMENT_INDIVIDUAL,
+    archived: Boolean = existing?.archived ?: false,
   ) {
-    val sanitizedPromiseMillis = if (isPaid) 0L else paymentPromiseMillis.coerceAtLeast(0L)
+    val sanitizedPromiseMillis = if (isPaid || archived) 0L else paymentPromiseMillis.coerceAtLeast(0L)
     val sanitizedPromiseNote = if (sanitizedPromiseMillis > 0L) paymentPromiseNote else ""
     val sanitizedTag = statusTag.trim().take(40)
     val sanitizedReferredBy = referredBy.trim().take(80)
+    val safeSegment = VpnAccount.normalizeSegment(clientSegment)
     viewModelScope.launch {
       val result =
         if (existing == null) {
@@ -412,6 +472,8 @@ class MainViewModel(
             VpnAccount(
               userId = currentUserId,
               profileType = profile.id,
+              clientSegment = safeSegment,
+              archived = archived,
               clientName = clientName,
               clientPhone = clientPhone,
               vpnUsername = vpnUsername,
@@ -431,6 +493,8 @@ class MainViewModel(
           repository.updateVpnAccount(
             existing.copy(
               profileType = profile.id,
+              clientSegment = safeSegment,
+              archived = archived,
               clientName = clientName,
               clientPhone = clientPhone,
               vpnUsername = vpnUsername,
@@ -459,6 +523,198 @@ class MainViewModel(
       } else {
         _snackbarEvents.tryEmit(
           result.exceptionOrNull()?.localizedMessage ?: "No se pudo guardar el cliente"
+        )
+      }
+    }
+  }
+
+  fun setVpnArchived(vpn: VpnAccount, archived: Boolean) {
+    viewModelScope.launch {
+      val result = repository.setVpnArchived(vpn.id, archived)
+      if (result.isSuccess) {
+        _snackbarEvents.tryEmit(
+          if (archived) "${vpn.clientName} archivado (baja)" else "${vpn.clientName} reactivado"
+        )
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudo actualizar el estado del cliente"
+        )
+      }
+    }
+  }
+
+  fun batchRenewVpns(vpns: List<VpnAccount>, recordIncome: Boolean? = null) {
+    if (vpns.isEmpty()) return
+    val activeSettings = (dashboardState.value as? UiState.Success)?.data?.settings ?: UserSettings()
+    val days = activeSettings.defaultVpnDays.toInt().coerceIn(1, 365)
+    val shouldRecordIncome = recordIncome ?: activeSettings.autoRecordIncomeOnPay
+    val now = System.currentTimeMillis()
+    val expById =
+      vpns.associate { vpn ->
+        val base = maxOf(vpn.expirationMillis, now)
+        vpn.id to Formatters.addDaysLocalNoon(base, days)
+      }
+    val monthKey = _selectedMonthKey.value
+    viewModelScope.launch {
+      val result =
+        repository.batchRenewVpnAccounts(
+          vpns = vpns,
+          newExpirationById = expById,
+          monthKey = monthKey,
+          recordIncome = shouldRecordIncome,
+          nowMillis = now,
+        )
+      if (result.isSuccess) {
+        val count = result.getOrNull() ?: vpns.size
+        _snackbarEvents.tryEmit("$count cliente(s) cobrados y renovados +$days días")
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudieron cobrar los clientes en lote"
+        )
+      }
+    }
+  }
+
+  fun batchUpdateVpnPrices(
+    targets: List<VpnAccount>,
+    fixedAmount: Double?,
+    percentDelta: Double?,
+  ) {
+    val updates = computeBulkPriceUpdates(targets, fixedAmount, percentDelta)
+    if (updates.isEmpty()) {
+      _snackbarEvents.tryEmit("No hay clientes seleccionados para actualizar precio")
+      return
+    }
+    viewModelScope.launch {
+      val result = repository.batchUpdateVpnPrices(updates)
+      if (result.isSuccess) {
+        val count = result.getOrNull() ?: updates.size
+        _snackbarEvents.tryEmit("Precios actualizados en $count cliente(s)")
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudieron actualizar los precios"
+        )
+      }
+    }
+  }
+
+  fun batchUpdateVpnSegment(
+    targets: List<VpnAccount>,
+    clientSegment: String,
+    applyDefaultFee: Boolean = false,
+  ) {
+    val validIds = targets.filter { !it.archived && it.id.isNotBlank() }.map { it.id }
+    if (validIds.isEmpty()) {
+      _snackbarEvents.tryEmit("Seleccioná al menos un cliente activo")
+      return
+    }
+    val safeSegment = VpnAccount.normalizeSegment(clientSegment)
+    val defaultFee =
+      if (applyDefaultFee) {
+        if (safeSegment == VpnAccount.SEGMENT_GROUP) VpnAccount.DEFAULT_GROUP_FEE
+        else VpnAccount.DEFAULT_INDIVIDUAL_FEE
+      } else {
+        null
+      }
+    viewModelScope.launch {
+      val result = repository.batchUpdateVpnSegment(validIds, safeSegment, defaultFee)
+      if (result.isSuccess) {
+        val count = result.getOrNull() ?: validIds.size
+        val label = if (safeSegment == VpnAccount.SEGMENT_GROUP) "Grupo" else "Individual"
+        val feeSuffix =
+          if (defaultFee != null) " (${Formatters.formatCurrency(defaultFee)})" else ""
+        _snackbarEvents.tryEmit("$count cliente(s) pasados a $label$feeSuffix")
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudo actualizar el tipo de cliente"
+        )
+      }
+    }
+  }
+
+  fun saveRecurringExpense(
+    existing: RecurringExpense?,
+    title: String,
+    category: String,
+    amount: Double,
+    dueDay: Long,
+    active: Boolean,
+    notes: String,
+  ) {
+    viewModelScope.launch {
+      val result =
+        if (existing == null) {
+          repository.addRecurringExpense(
+            RecurringExpense(
+              userId = currentUserId,
+              title = title,
+              category = category,
+              amount = amount,
+              dueDay = dueDay,
+              active = active,
+              notes = notes,
+            )
+          )
+        } else {
+          repository.updateRecurringExpense(
+            existing.copy(
+              title = title,
+              category = category,
+              amount = amount,
+              dueDay = dueDay,
+              active = active,
+              notes = notes,
+            )
+          )
+        }
+      if (result.isSuccess) {
+        _snackbarEvents.tryEmit("Gasto fijo guardado")
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudo guardar el gasto fijo"
+        )
+      }
+    }
+  }
+
+  fun toggleRecurringExpenseActive(expense: RecurringExpense, active: Boolean) {
+    viewModelScope.launch {
+      val result = repository.updateRecurringExpense(expense.copy(active = active))
+      if (result.isFailure) {
+        _snackbarEvents.tryEmit("No se pudo actualizar el gasto fijo")
+      }
+    }
+  }
+
+  fun deleteRecurringExpense(expenseId: String) {
+    viewModelScope.launch {
+      val result = repository.deleteRecurringExpense(expenseId)
+      if (result.isSuccess) {
+        _snackbarEvents.tryEmit("Gasto fijo eliminado")
+      } else {
+        _snackbarEvents.tryEmit("Error al eliminar el gasto fijo")
+      }
+    }
+  }
+
+  fun applyPendingRecurringExpenses(monthKey: String = _selectedMonthKey.value) {
+    val currentExpenses =
+      (dashboardState.value as? UiState.Success)?.data?.recurringExpenses ?: emptyList()
+    val pending = currentExpenses.filter { it.active && !it.isAppliedForMonth(monthKey) }
+    if (pending.isEmpty()) {
+      _snackbarEvents.tryEmit("Todos los gastos fijos activos ya están registrados en este mes")
+      return
+    }
+    viewModelScope.launch {
+      val result = repository.applyRecurringExpensesForMonth(pending, monthKey)
+      if (result.isSuccess) {
+        val count = result.getOrNull() ?: pending.size
+        _snackbarEvents.tryEmit(
+          "$count gasto(s) fijo(s) registrados en ${Formatters.formatMonthTitle(monthKey)}"
+        )
+      } else {
+        _snackbarEvents.tryEmit(
+          result.exceptionOrNull()?.localizedMessage ?: "No se pudieron registrar los gastos fijos"
         )
       }
     }
@@ -635,10 +891,6 @@ class MainViewModel(
             isSyncing = false,
             lastReport = report,
             lastError = null,
-            isCheckingLiveConfig = _cloudSyncState.value.isCheckingLiveConfig,
-            liveRemoteConfig = report?.remoteConfig ?: _cloudSyncState.value.liveRemoteConfig,
-            lastLiveCheckMillis =
-              if (report != null) report.syncedAtMillis else _cloudSyncState.value.lastLiveCheckMillis,
           )
         val countText = report?.totalRecords ?: 0
         _snackbarEvents.tryEmit("Nube sincronizada con tu cuenta de Google ($countText registros)")
@@ -656,59 +908,6 @@ class MainViewModel(
     }
   }
 
-  fun checkLiveInternetUpdates(installedVersionCode: Long) {
-    if (_cloudSyncState.value.isCheckingLiveConfig) return
-    _cloudSyncState.value =
-      _cloudSyncState.value.copy(isCheckingLiveConfig = true, lastError = null)
-    viewModelScope.launch {
-      val syncResult = repository.syncCloudNow(currentUserId)
-      val remoteResult = repository.fetchRemoteAppConfig()
-      val report = syncResult.getOrNull()
-      val remoteConfig = remoteResult.getOrNull() ?: report?.remoteConfig
-      val now = System.currentTimeMillis()
-      val errorMsg =
-        remoteResult.exceptionOrNull()?.localizedMessage
-          ?: syncResult.exceptionOrNull()?.localizedMessage
-
-      _cloudSyncState.value =
-        _cloudSyncState.value.copy(
-          isCheckingLiveConfig = false,
-          lastReport = report ?: _cloudSyncState.value.lastReport,
-          liveRemoteConfig = remoteConfig ?: _cloudSyncState.value.liveRemoteConfig,
-          lastLiveCheckMillis = if (syncResult.isSuccess || remoteResult.isSuccess) now else _cloudSyncState.value.lastLiveCheckMillis,
-          lastError = errorMsg,
-        )
-
-      when {
-        remoteConfig != null && remoteConfig.latestVersionCode > installedVersionCode -> {
-          _snackbarEvents.tryEmit(
-            "Hay cambios publicados en la nube (v${remoteConfig.latestVersionName.ifBlank { remoteConfig.latestVersionCode.toString() }})"
-          )
-        }
-        syncResult.isSuccess -> {
-          _snackbarEvents.tryEmit(
-            "Configuración y datos actualizados en vivo por internet (sin reinstalar)"
-          )
-        }
-        errorMsg != null -> {
-          _snackbarEvents.tryEmit(errorMsg)
-        }
-      }
-    }
-  }
-
-  fun applyRemoteRecommendedTemplates(remoteConfig: RemoteAppConfig) {
-    val currentSettings =
-      (dashboardState.value as? UiState.Success)?.data?.settings ?: UserSettings(userId = currentUserId)
-    val nextVpn =
-      remoteConfig.recommendedVpnTemplate.trim().ifBlank { currentSettings.whatsappVpnTemplate }
-    saveSettings(
-      currentSettings.copy(
-        whatsappVpnTemplate = nextVpn,
-      )
-    )
-  }
-
   fun buildBackupJson(userEmail: String?): String? {
     val data = (dashboardState.value as? UiState.Success)?.data ?: return null
     val payload =
@@ -720,6 +919,7 @@ class MainViewModel(
         vpnAccounts = data.allVpnAccounts,
         resellers = data.allResellers,
         servicePlans = data.servicePlans,
+        recurringExpenses = data.recurringExpenses,
       )
     return CloudBackupHelper.toJsonString(payload)
   }
@@ -1004,6 +1204,28 @@ class MainViewModel(
           totalExpenses = expenses,
           netBalance = income - expenses,
         )
+      }
+    }
+
+    fun computeBulkPriceUpdates(
+      targets: List<VpnAccount>,
+      fixedAmount: Double?,
+      percentDelta: Double?,
+    ): List<Pair<String, Double>> {
+      if (targets.isEmpty()) return emptyList()
+      return targets.mapNotNull { vpn ->
+        if (vpn.id.isBlank() || vpn.archived) return@mapNotNull null
+        val nextAmount =
+          when {
+            fixedAmount != null && fixedAmount.isFinite() && fixedAmount >= 0.0 ->
+              fixedAmount.coerceIn(0.0, 1_000_000_000.0)
+            percentDelta != null && percentDelta.isFinite() -> {
+              val raw = vpn.amountToCharge * (1.0 + percentDelta / 100.0)
+              raw.roundToLong().toDouble().coerceIn(0.0, 1_000_000_000.0)
+            }
+            else -> return@mapNotNull null
+          }
+        vpn.id to nextAmount
       }
     }
   }

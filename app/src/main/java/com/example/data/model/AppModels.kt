@@ -62,13 +62,30 @@ data class VpnAccount(
   val paymentPromiseNote: String = "",
   val statusTag: String = "",
   val referredBy: String = "",
+  val clientSegment: String = SEGMENT_INDIVIDUAL,
+  val archived: Boolean = false,
   val notes: String = "",
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
 ) {
+  val isGroupClient: Boolean
+    get() = clientSegment == SEGMENT_GROUP
+
   companion object {
+    const val SEGMENT_INDIVIDUAL = "individual"
+    const val SEGMENT_GROUP = "group"
+    const val DEFAULT_INDIVIDUAL_FEE = 8000.0
+    const val DEFAULT_GROUP_FEE = 4000.0
+
+    fun normalizeSegment(raw: String?): String =
+      if (raw.equals(SEGMENT_GROUP, ignoreCase = true) || raw.equals("grupo", ignoreCase = true)) {
+        SEGMENT_GROUP
+      } else {
+        SEGMENT_INDIVIDUAL
+      }
+
     val PRESET_TAGS: List<String> =
-      listOf("VIP", "Debe saldo", "Paga fin de mes", "Cuenta nueva", "Prioridad")
+      listOf("VIP", "Paga fin de mes", "Cuenta nueva", "Prioridad")
   }
 }
 
@@ -128,19 +145,16 @@ data class UserSettings(
       """
       👋 ¡Hola, {nombre}!
 
-      💙 Te escribimos de {empresa} para recordarte que ya está disponible el vencimiento de tu servicio.
+      💙 Te escribimos de {empresa} por tu renovación mensual del grupo.
 
-      📡 Tu servicio: {servicio}
+      📡 Acceso: {servicio}
       📅 Período: {periodo}
-      💰 Importe a pagar: {monto}
-      ⏰ Fecha de vencimiento: {vencimiento}
+      💰 Cuota del grupo: {monto}
+      ⏰ Vencimiento: {vencimiento}
 
-      ¡No te quedes sin conexión! 🚀
+      {datos_pago}
 
-      ¡Gracias por confiar en nosotros! 💙
-
-      {empresa}
-      Siempre conectados con vos. 🌐
+      📩 Enviame el comprobante por acá para mantener tu acceso activo. ¡Gracias! 🚀
       """.trimIndent()
 
     val DEFAULT_VPN_TEMPLATE =
@@ -165,15 +179,29 @@ data class UserSettings(
 }
 
 @Immutable
+@androidx.annotation.Keep
 @IgnoreExtraProperties
-data class RemoteAppConfig(
-  val latestVersionCode: Long = 0L,
-  val latestVersionName: String = "",
-  val announcementText: String = "",
-  val updateNotes: String = "",
-  val recommendedClientTemplate: String = "",
-  val recommendedVpnTemplate: String = "",
-)
+data class RecurringExpense(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val title: String = "",
+  val category: String = "Servidores",
+  val amount: Double = 0.0,
+  val dueDay: Long = 1L,
+  val active: Boolean = true,
+  val lastAppliedMonthKey: String = "",
+  val notes: String = "",
+  @ServerTimestamp val createdAt: Timestamp? = null,
+  @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+  fun isAppliedForMonth(monthKey: String): Boolean =
+    monthKey.isNotBlank() && lastAppliedMonthKey == monthKey
+
+  companion object {
+    val DEFAULT_CATEGORIES: List<String> =
+      listOf("Servidores", "Panel VPN", "Internet", "Insumos", "Impuestos", "Otros")
+  }
+}
 
 @Immutable
 @IgnoreExtraProperties

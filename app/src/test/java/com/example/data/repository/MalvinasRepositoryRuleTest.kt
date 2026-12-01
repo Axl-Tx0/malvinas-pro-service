@@ -222,7 +222,7 @@ class MalvinasRepositoryRuleTest : FirestoreEmulatorTestBase() {
   }
 
   @Test
-  fun syncCloudNow_and_fetchRemoteAppConfig_succeedsForOwner() = runBlocking {
+  fun syncCloudNow_succeedsForOwner() = runBlocking {
     val uid = signInAuthorizedTestUser(ALICE_EMAIL, "Alice")
     val repo = MalvinasRepository(firestore, auth)
 
@@ -232,9 +232,6 @@ class MalvinasRepositoryRuleTest : FirestoreEmulatorTestBase() {
     val report = withTimeout(DEFAULT_TIMEOUT_MS) { repo.syncCloudNow(uid).getOrThrow() }
     assertTrue(report.hasSettingsDoc)
     assertTrue(report.isFromServer)
-
-    val remoteConfigResult = withTimeout(DEFAULT_TIMEOUT_MS) { repo.fetchRemoteAppConfig() }
-    assertTrue(remoteConfigResult.isSuccess)
   }
 
   @Test

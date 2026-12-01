@@ -112,6 +112,7 @@ import com.example.notifications.VpnNotificationManager
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountAndNotificationDialog
 import com.example.ui.components.AlbicelesteRibbonStripe
+import com.example.ui.components.BulkPriceUpdateDialog
 import com.example.ui.components.ClientPaymentHistoryDialog
 import com.example.ui.components.GroupBroadcastDialog
 import com.example.ui.components.MonthSelectorBar
@@ -120,6 +121,7 @@ import com.example.ui.components.PaymentDetailsTarget
 import com.example.ui.components.PaymentPromiseSheet
 import com.example.ui.components.PaymentReceiptDialog
 import com.example.ui.components.QuickCollectionDialog
+import com.example.ui.components.RecurringExpensesDialog
 import com.example.ui.components.ReferralsRankingDialog
 import com.example.ui.components.ResellerEditorSheet
 import com.example.ui.components.ServicePlansManagerDialog
@@ -461,18 +463,22 @@ fun MainAppScaffold(
       currentSettings.reminderHour,
       currentSettings.businessName,
       currentSettings.whatsappVpnTemplate,
+      currentSettings.whatsappClientTemplate,
       currentSettings.defaultCountryCode,
     ) {
       if (allVpns.isEmpty()) {
         ""
       } else {
-        buildString(allVpns.size * 40) {
+        buildString(allVpns.size * 44) {
           append(currentSettings.reminderHour).append('|')
           append(currentSettings.businessName.hashCode()).append('|')
           append(currentSettings.whatsappVpnTemplate.hashCode()).append('|')
+          append(currentSettings.whatsappClientTemplate.hashCode()).append('|')
           append(currentSettings.defaultCountryCode).append(';')
           for (v in allVpns) {
             append(v.id).append(':')
+            append(v.archived).append(':')
+            append(v.clientSegment).append(':')
             append(v.isPaid).append(':')
             append(v.expirationMillis).append(':')
             append(v.notifyOneDayBefore).append(':')
@@ -487,6 +493,39 @@ fun MainAppScaffold(
     if (allVpns.isNotEmpty() && alarmSyncSignature.isNotBlank()) {
       withContext(Dispatchers.Default) {
         VpnNotificationManager.syncReminders(context, allVpns, currentSettings)
+      }
+    }
+  }
+
+  val allResellers = (dashboardUi as? UiState.Success)?.data?.allResellers.orEmpty()
+  val resellerAlarmSignature =
+    remember(
+      allResellers,
+      currentSettings.reminderHour,
+      currentSettings.businessName,
+      currentSettings.defaultCountryCode,
+    ) {
+      if (allResellers.isEmpty()) {
+        ""
+      } else {
+        buildString(allResellers.size * 36) {
+          append(currentSettings.reminderHour).append('|')
+          append(currentSettings.businessName.hashCode()).append('|')
+          append(currentSettings.defaultCountryCode).append(';')
+          for (r in allResellers) {
+            append(r.id).append(':')
+            append(r.expirationMillis).append(':')
+            append(r.creditsCount).append(':')
+            append(r.pricePerCredit.toBits()).append(':')
+            append(r.name.hashCode()).append(';')
+          }
+        }
+      }
+    }
+  LaunchedEffect(resellerAlarmSignature) {
+    if (allResellers.isNotEmpty() && resellerAlarmSignature.isNotBlank()) {
+      withContext(Dispatchers.Default) {
+        VpnNotificationManager.syncResellerReminders(context, allResellers, currentSettings)
       }
     }
   }
@@ -576,6 +615,9 @@ fun MainAppScaffold(
   var showGroupBroadcastDialog by remember { mutableStateOf(false) }
   var showReferralsDialog by remember { mutableStateOf(false) }
   var pendingReferralThanks by remember { mutableStateOf<ReferralRewardThanks?>(null) }
+  var showBulkPriceDialog by remember { mutableStateOf(false) }
+  var bulkPricePreselectedIds by remember { mutableStateOf(emptySet<String>()) }
+  var showRecurringExpensesDialog by remember { mutableStateOf(false) }
 
   val summary = (dashboardUi as? UiState.Success)?.data?.summary
   val vpnDueBadgeCount = (summary?.vpnDueSoonCount ?: 0) + (summary?.vpnPromiseDueTodayCount ?: 0)
@@ -614,15 +656,10 @@ fun MainAppScaffold(
                     style = MaterialTheme.typography.titleLarge,
                   )
                   Text(
-                    text =
-                      if (isAdmin) {
-                        "${activeProfile.label} · Admin"
-                      } else {
-                        "${activeProfile.label} · Argentina"
-                      },
+                    text = if (isAdmin) "Panel Admin" else "Gestión de clientes",
                     style = MaterialTheme.typography.labelSmall,
                     color =
-                      if (activeProfile.id == "premium" || isAdmin) {
+                      if (isAdmin) {
                         MaterialTheme.colorScheme.secondary
                       } else {
                         MaterialTheme.colorScheme.primary
@@ -858,15 +895,6 @@ fun MainAppScaffold(
                   startDestination = ROUTE_OVERVIEW,
                 ) {
                   composable(ROUTE_OVERVIEW) {
-                    val monthExportReq =
-                      remember(state.data.selectedMonthKey, state.data.transactions, state.data.settings.businessName) {
-                        FinancialExportRequest(
-                          businessName = state.data.settings.businessName,
-                          periodTitle = Formatters.formatMonthTitle(state.data.selectedMonthKey),
-                          fileSlug = state.data.selectedMonthKey,
-                          transactions = state.data.transactions,
-                        )
-                      }
                     OverviewScreen(
                       data = state.data,
                       onEditTransaction = { tx ->
@@ -877,12 +905,10 @@ fun MainAppScaffold(
                       onOpenVpnTab = { navigateToTab(ROUTE_VPN) },
                       onOpenResellersTab = { navigateToTab(ROUTE_RESELLERS) },
                       onOpenFinancialSummary = { navigateToTab(ROUTE_FINANCIAL_SUMMARY) },
-                      onOpenQuickCollection = { showQuickCollection = true },
                       onOpenPaymentDetails = {
                         pendingPaymentDetailsTarget = PaymentDetailsTarget()
                       },
-                      onExportMonthPdf = { launchPdfExport(monthExportReq) },
-                      onExportMonthCsv = { launchCsvExport(monthExportReq) },
+                      onOpenRecurringExpenses = { showRecurringExpensesDialog = true },
                     )
                   }
                   composable(ROUTE_FINANCIAL_SUMMARY) {
@@ -895,6 +921,7 @@ fun MainAppScaffold(
                       onExportPdf = launchPdfExport,
                       onExportCsv = launchCsvExport,
                       onSharePdf = sharePdfReport,
+                      onOpenRecurringExpenses = { showRecurringExpensesDialog = true },
                     )
                   }
                   composable(ROUTE_VPN) {
@@ -993,6 +1020,21 @@ fun MainAppScaffold(
                             "*/*",
                           )
                         )
+                      },
+                      onArchiveVpn = { vpn, archived ->
+                        if (archived) {
+                          VpnNotificationManager.cancelReminder(context, vpn.id)
+                          VpnNotificationManager.cancelPaymentPromiseReminder(context, vpn.id)
+                        }
+                        viewModel.setVpnArchived(vpn, archived)
+                      },
+                      onBatchRenewVpns = { targets -> viewModel.batchRenewVpns(targets) },
+                      onOpenBulkPriceUpdate = { ids ->
+                        bulkPricePreselectedIds = ids
+                        showBulkPriceDialog = true
+                      },
+                      onBatchUpdateSegment = { targets, segment, applyFee ->
+                        viewModel.batchUpdateVpnSegment(targets, segment, applyFee)
                       },
                     )
                   }
@@ -1142,6 +1184,7 @@ fun MainAppScaffold(
                         VpnNotificationManager.sendTestNotification(context, draftSettings)
                       },
                       onSignOut = {
+                        VpnNotificationManager.clearAllReminders(context)
                         signOut(
                           credentialManager = credentialManager,
                           scope = coroutineScope,
@@ -1199,7 +1242,7 @@ fun MainAppScaffold(
         plansManagerInitialTarget = ServicePlan.TARGET_CLIENT
         showPlansManager = true
       },
-      onSave = { profile, name, phone, username, plan, amount, expMillis, isPaid, notify, promiseMillis, promiseNote, statusTag, referredBy, notes ->
+      onSave = { profile, name, phone, username, plan, amount, expMillis, isPaid, notify, promiseMillis, promiseNote, statusTag, referredBy, notes, clientSegment ->
         if ((notify || promiseMillis > 0L) && !hasNotificationPermission) {
           requestNotificationPermission()
         }
@@ -1219,6 +1262,7 @@ fun MainAppScaffold(
           statusTag = statusTag,
           referredBy = referredBy,
           notes = notes,
+          clientSegment = clientSegment,
         )
         showVpnSheet = false
       },
@@ -1379,7 +1423,7 @@ fun MainAppScaffold(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             text =
-              "Se detectaron ${preview.accounts.size} cliente(s) listo(s) para importar a ${activeProfile.label}." +
+              "Se detectaron ${preview.accounts.size} cliente(s) listo(s) para importar a tu listado de clientes." +
                 if (preview.skippedRows > 0) {
                   " (${preview.skippedRows} fila(s) incompleta(s) omitida(s))."
                 } else {
@@ -1612,6 +1656,7 @@ fun MainAppScaffold(
       },
       onSignOut = {
         showAccountDialog = false
+        VpnNotificationManager.clearAllReminders(context)
         signOut(
           credentialManager = credentialManager,
           scope = coroutineScope,
@@ -1630,6 +1675,31 @@ fun MainAppScaffold(
         navigateToTab(ROUTE_SETTINGS)
       },
       onDismiss = { showUserAccessAdminDialog = false },
+    )
+  }
+
+  if (showBulkPriceDialog) {
+    BulkPriceUpdateDialog(
+      allAccounts = allVpns,
+      preselectedIds = bulkPricePreselectedIds,
+      onApply = { targets, fixedAmount, percentDelta ->
+        viewModel.batchUpdateVpnPrices(targets, fixedAmount, percentDelta)
+        showBulkPriceDialog = false
+      },
+      onDismiss = { showBulkPriceDialog = false },
+    )
+  }
+
+  if (showRecurringExpensesDialog) {
+    val activeData = (dashboardUi as? UiState.Success)?.data
+    RecurringExpensesDialog(
+      expenses = activeData?.recurringExpenses.orEmpty(),
+      selectedMonthKey = selectedMonthKey,
+      onSaveExpense = viewModel::saveRecurringExpense,
+      onToggleActive = viewModel::toggleRecurringExpenseActive,
+      onDeleteExpense = viewModel::deleteRecurringExpense,
+      onApplyPendingForMonth = { viewModel.applyPendingRecurringExpenses(selectedMonthKey) },
+      onDismiss = { showRecurringExpensesDialog = false },
     )
   }
 
@@ -1654,7 +1724,10 @@ fun MainAppScaffold(
                 VpnNotificationManager.cancelPaymentPromiseReminder(context, target.item.id)
                 viewModel.deleteVpnAccount(target.item.id)
               }
-              is DeleteTarget.ResellerItem -> viewModel.deleteReseller(target.item.id)
+              is DeleteTarget.ResellerItem -> {
+                VpnNotificationManager.cancelResellerReminder(context, target.item.id)
+                viewModel.deleteReseller(target.item.id)
+              }
             }
             deleteTarget = null
           }

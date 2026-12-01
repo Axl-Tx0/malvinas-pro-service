@@ -18,8 +18,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.LocalOffer
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAddAlt1
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -239,11 +241,14 @@ fun VpnEditorSheet(
   savedPlans: List<ServicePlan> = emptyList(),
   existingClients: List<VpnAccount> = emptyList(),
   onManagePlans: () -> Unit = {},
-  onSave: (ProfileType, String, String, String, String, Double, Long, Boolean, Boolean, Long, String, String, String, String) -> Unit,
+  onSave: (ProfileType, String, String, String, String, Double, Long, Boolean, Boolean, Long, String, String, String, String, String) -> Unit,
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val profile = ProfileType.PREMIUM
+  var clientSegment by remember {
+    mutableStateOf(VpnAccount.normalizeSegment(existing?.clientSegment))
+  }
   var clientName by remember { mutableStateOf(existing?.clientName ?: "") }
   var clientPhone by remember { mutableStateOf(existing?.clientPhone ?: "") }
   var vpnUsername by remember { mutableStateOf(existing?.vpnUsername ?: "") }
@@ -252,6 +257,8 @@ fun VpnEditorSheet(
     mutableStateOf(
       if (existing != null && existing.amountToCharge > 0) {
         existing.amountToCharge.toBigDecimal().stripTrailingZeros().toPlainString()
+      } else if (existing == null) {
+        VpnAccount.DEFAULT_INDIVIDUAL_FEE.toBigDecimal().stripTrailingZeros().toPlainString()
       } else {
         ""
       }
@@ -331,6 +338,57 @@ fun VpnEditorSheet(
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("vpn_username_input"),
       )
+
+      Text(
+        text = "Tipo de cliente",
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        val defaultIndStr =
+          VpnAccount.DEFAULT_INDIVIDUAL_FEE.toBigDecimal().stripTrailingZeros().toPlainString()
+        val defaultGrpStr =
+          VpnAccount.DEFAULT_GROUP_FEE.toBigDecimal().stripTrailingZeros().toPlainString()
+        FilterChip(
+          selected = clientSegment == VpnAccount.SEGMENT_INDIVIDUAL,
+          onClick = {
+            clientSegment = VpnAccount.SEGMENT_INDIVIDUAL
+            if (amountText.isBlank() || amountText == defaultGrpStr) {
+              amountText = defaultIndStr
+            }
+          },
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Filled.Person,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+          },
+          label = { Text("Individual · $8.000") },
+          modifier = Modifier.weight(1f).testTag("vpn_segment_individual"),
+        )
+        FilterChip(
+          selected = clientSegment == VpnAccount.SEGMENT_GROUP,
+          onClick = {
+            clientSegment = VpnAccount.SEGMENT_GROUP
+            if (amountText.isBlank() || amountText == defaultIndStr) {
+              amountText = defaultGrpStr
+            }
+          },
+          leadingIcon = {
+            Icon(
+              imageVector = Icons.Filled.Groups,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+          },
+          label = { Text("Grupo · $4.000") },
+          modifier = Modifier.weight(1f).testTag("vpn_segment_group"),
+        )
+      }
 
       val clientPlans =
         remember(savedPlans) { savedPlans.filter { it.targetType == ServicePlan.TARGET_CLIENT } }
@@ -554,7 +612,7 @@ fun VpnEditorSheet(
           value = statusTag,
           onValueChange = { statusTag = it.take(40) },
           label = { Text("Etiqueta personalizada") },
-          placeholder = { Text("Ej. VIP, Debe saldo, Paga fin de mes") },
+          placeholder = { Text("Ej. VIP, Paga fin de mes, Prioridad") },
           singleLine = true,
           trailingIcon = {
             if (statusTag.isNotEmpty()) {
@@ -679,6 +737,7 @@ fun VpnEditorSheet(
                   statusTag.trim().take(40),
                   referredBy.trim().take(80),
                   notes.trim(),
+                  clientSegment,
                 )
             }
           },

@@ -27,9 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
@@ -42,29 +44,37 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.ImportExport
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PriceChange
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.ViewAgenda
 import androidx.compose.material.icons.filled.ViewHeadline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,6 +104,13 @@ private enum class VpnFilter(val label: String) {
   SOON("Por vencer"),
   EXPIRED("Vencidos"),
   PAID("Pagados"),
+  ARCHIVED("Archivados"),
+}
+
+private enum class VpnSegmentFilter(val label: String) {
+  ALL("Todos"),
+  GROUP("Grupo"),
+  INDIVIDUAL("Individual"),
 }
 
 internal enum class VpnSortOrder(val label: String, val shortLabel: String) {
@@ -203,11 +220,20 @@ fun VpnScreen(
   onOpenReferrals: () -> Unit = {},
   onExportClientsCsv: () -> Unit = {},
   onImportClientsCsv: () -> Unit = {},
+  onArchiveVpn: (VpnAccount, Boolean) -> Unit = { _, _ -> },
+  onBatchRenewVpns: (List<VpnAccount>) -> Unit = {},
+  onOpenBulkPriceUpdate: (Set<String>) -> Unit = {},
+  onBatchUpdateSegment: (List<VpnAccount>, String, Boolean) -> Unit = { _, _, _ -> },
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by rememberSaveable { mutableStateOf(VpnFilter.ALL) }
+  var selectedSegment by rememberSaveable { mutableStateOf(VpnSegmentFilter.ALL) }
   var selectedSort by rememberSaveable { mutableStateOf(VpnSortOrder.EXPIRATION) }
   var isCompactMode by rememberSaveable { mutableStateOf(false) }
+  var isBatchMode by rememberSaveable { mutableStateOf(false) }
+  var selectedBatchIds by remember { mutableStateOf(emptySet<String>()) }
+  var pendingBatchSegmentTarget by remember { mutableStateOf<String?>(null) }
+  var applyDefaultSegmentFee by remember { mutableStateOf(false) }
   var selectedTag by rememberSaveable { mutableStateOf<String?>(null) }
   var searchQuery by rememberSaveable { mutableStateOf("") }
   var expandedCardIds by remember { mutableStateOf(emptySet<String>()) }
@@ -229,6 +255,11 @@ fun VpnScreen(
         val compactStatusLabel: String
         val statusTone: VpnStatusTone
         when {
+          vpn.archived -> {
+            statusLabel = "Archivado (baja)"
+            compactStatusLabel = "Archivado"
+            statusTone = VpnStatusTone.UPCOMING
+          }
           vpn.isPaid && daysLeft > 1 -> {
             statusLabel = "Al día · Vence en $daysLeft días"
             compactStatusLabel = "Al día · ${daysLeft}d"
@@ -274,7 +305,7 @@ fun VpnScreen(
             }
           }
 
-        val hasActivePromise = !vpn.isPaid && vpn.paymentPromiseMillis > 0L
+        val hasActivePromise = !vpn.archived && !vpn.isPaid && vpn.paymentPromiseMillis > 0L
         val promiseDays =
           if (hasActivePromise) {
             Formatters.daysUntilLocalDayFromStart(vpn.paymentPromiseMillis, startOfToday)
@@ -303,7 +334,7 @@ fun VpnScreen(
           statusLabel = statusLabel,
           compactStatusLabel = compactStatusLabel,
           statusTone = statusTone,
-          isUrgentBorder = !vpn.isPaid && daysLeft <= 1,
+          isUrgentBorder = !vpn.archived && !vpn.isPaid && daysLeft <= 1,
           hasActivePromise = hasActivePromise,
           promiseDays = promiseDays,
           promiseHeadline = promiseHeadline,
@@ -316,9 +347,10 @@ fun VpnScreen(
       }
     }
 
+  val activeIndexedVpns = remember(indexedVpns) { indexedVpns.filter { !it.vpn.archived } }
   val availableTags =
-    remember(indexedVpns) {
-      indexedVpns
+    remember(activeIndexedVpns) {
+      activeIndexedVpns
         .mapNotNull { it.statusTag.takeIf { tag -> tag.isNotBlank() } }
         .distinctBy { it.lowercase() }
         .sortedBy { it.lowercase() }
@@ -326,32 +358,40 @@ fun VpnScreen(
   val activeTag = selectedTag?.takeIf { sel -> availableTags.any { it.equals(sel, ignoreCase = true) } }
 
   val urgentVpns =
-    remember(indexedVpns) {
-      indexedVpns.filter { item -> !item.vpn.isPaid && item.daysLeft <= 1 }
+    remember(activeIndexedVpns) {
+      activeIndexedVpns.filter { item -> !item.vpn.isPaid && item.daysLeft <= 1 }
     }
   val urgentPromises =
-    remember(indexedVpns) {
-      indexedVpns
+    remember(activeIndexedVpns) {
+      activeIndexedVpns
         .filter { item -> item.promiseIsUrgent }
         .sortedBy { it.vpn.paymentPromiseMillis }
     }
 
   val isSearching = searchQuery.isNotBlank()
   val filteredVpns =
-    remember(indexedVpns, selectedFilter, activeTag, searchQuery, selectedSort) {
+    remember(indexedVpns, selectedFilter, selectedSegment, activeTag, searchQuery, selectedSort) {
       val filtered =
         indexedVpns.filter { item ->
           val matchesTab =
             when (selectedFilter) {
-              VpnFilter.ALL -> true
-              VpnFilter.PROMISES -> item.hasActivePromise
-              VpnFilter.SOON -> !item.vpn.isPaid && item.daysLeft in 0..3
-              VpnFilter.EXPIRED -> !item.vpn.isPaid && item.daysLeft < 0
-              VpnFilter.PAID -> item.vpn.isPaid
+              VpnFilter.ARCHIVED -> item.vpn.archived
+              VpnFilter.ALL -> !item.vpn.archived
+              VpnFilter.PROMISES -> !item.vpn.archived && item.hasActivePromise
+              VpnFilter.SOON -> !item.vpn.archived && !item.vpn.isPaid && item.daysLeft in 0..3
+              VpnFilter.EXPIRED -> !item.vpn.archived && !item.vpn.isPaid && item.daysLeft < 0
+              VpnFilter.PAID -> !item.vpn.archived && item.vpn.isPaid
+            }
+          val matchesSegment =
+            when (selectedSegment) {
+              VpnSegmentFilter.ALL -> true
+              VpnSegmentFilter.GROUP -> item.vpn.isGroupClient
+              VpnSegmentFilter.INDIVIDUAL -> !item.vpn.isGroupClient
             }
           val matchesTag =
             activeTag == null || item.statusTag.equals(activeTag, ignoreCase = true)
           matchesTab &&
+            matchesSegment &&
             matchesTag &&
             matchesVpnSearchQuery(
               normalizedSearchBlob = item.normalizedSearchBlob,
@@ -380,6 +420,12 @@ fun VpnScreen(
         VpnSortOrder.AMOUNT_DESC ->
           filtered.sortedWith(compareByDescending<VpnCardUiModel> { it.vpn.amountToCharge }.thenBy { it.normalizedName })
       }
+    }
+
+  val selectedBatchAccounts =
+    remember(activeIndexedVpns, selectedBatchIds) {
+      if (selectedBatchIds.isEmpty()) emptyList()
+      else activeIndexedVpns.map { it.vpn }.filter { it.id in selectedBatchIds }
     }
 
   Column(modifier = modifier.fillMaxSize()) {
@@ -567,22 +613,172 @@ fun VpnScreen(
         }
       }
 
-      if (isSearching || activeTag != null) {
+      if (isBatchMode) {
+        val visibleActiveIds = filteredVpns.filter { !it.vpn.archived }.map { it.vpn.id }.toSet()
+        Surface(
+          modifier = Modifier.fillMaxWidth().testTag("vpn_batch_bar"),
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = "${selectedBatchAccounts.size} seleccionado(s)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(
+                  onClick = {
+                    selectedBatchIds =
+                      if (selectedBatchIds.containsAll(visibleActiveIds) && visibleActiveIds.isNotEmpty()) {
+                        emptySet()
+                      } else {
+                        selectedBatchIds + visibleActiveIds
+                      }
+                  },
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  modifier = Modifier.testTag("vpn_batch_select_visible_button"),
+                ) {
+                  Text(
+                    if (selectedBatchIds.containsAll(visibleActiveIds) && visibleActiveIds.isNotEmpty()) {
+                      "Limpiar"
+                    } else {
+                      "Todos (${visibleActiveIds.size})"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                  )
+                }
+                TextButton(
+                  onClick = {
+                    isBatchMode = false
+                    selectedBatchIds = emptySet()
+                  },
+                  contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                  modifier = Modifier.testTag("vpn_batch_exit_button"),
+                ) {
+                  Text("Salir", style = MaterialTheme.typography.labelMedium)
+                }
+              }
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Button(
+                onClick = {
+                  val targets = selectedBatchAccounts
+                  if (targets.isNotEmpty()) {
+                    onBatchRenewVpns(targets)
+                    isBatchMode = false
+                    selectedBatchIds = emptySet()
+                  }
+                },
+                enabled = selectedBatchAccounts.isNotEmpty(),
+                modifier = Modifier.weight(1f).testTag("vpn_batch_renew_button"),
+                shape = VpnActionShape,
+                contentPadding = VpnCompactButtonPadding,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Autorenew,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Cobrar +${defaultVpnDays}d (${selectedBatchAccounts.size})", maxLines = 1)
+              }
+              FilledTonalButton(
+                onClick = { onOpenBulkPriceUpdate(selectedBatchIds) },
+                enabled = selectedBatchAccounts.isNotEmpty(),
+                modifier = Modifier.weight(1f).testTag("vpn_batch_price_button"),
+                shape = VpnActionShape,
+                contentPadding = VpnCompactButtonPadding,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.PriceChange,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Precios (${selectedBatchAccounts.size})", maxLines = 1)
+              }
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              OutlinedButton(
+                onClick = {
+                  applyDefaultSegmentFee = false
+                  pendingBatchSegmentTarget = VpnAccount.SEGMENT_GROUP
+                },
+                enabled = selectedBatchAccounts.isNotEmpty(),
+                modifier = Modifier.weight(1f).testTag("vpn_batch_to_group_button"),
+                shape = VpnActionShape,
+                contentPadding = VpnCompactButtonPadding,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Groups,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Pasar a Grupo", maxLines = 1)
+              }
+              OutlinedButton(
+                onClick = {
+                  applyDefaultSegmentFee = false
+                  pendingBatchSegmentTarget = VpnAccount.SEGMENT_INDIVIDUAL
+                },
+                enabled = selectedBatchAccounts.isNotEmpty(),
+                modifier = Modifier.weight(1f).testTag("vpn_batch_to_individual_button"),
+                shape = VpnActionShape,
+                contentPadding = VpnCompactButtonPadding,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Person,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Pasar a Indiv.", maxLines = 1)
+              }
+            }
+          }
+        }
+      }
+
+      if (isSearching || activeTag != null || selectedSegment != VpnSegmentFilter.ALL) {
         Row(
           modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          val baseCount =
+            if (selectedFilter == VpnFilter.ARCHIVED) {
+              indexedVpns.count { it.vpn.archived }
+            } else {
+              activeIndexedVpns.size
+            }
           Text(
             text =
               if (filteredVpns.size == 1) "1 cliente encontrado"
-              else "${filteredVpns.size} clientes encontrados de ${indexedVpns.size}",
+              else "${filteredVpns.size} clientes encontrados de $baseCount",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Medium,
           )
           val activeBadges =
             listOfNotNull(
+              selectedSegment.takeIf { it != VpnSegmentFilter.ALL }?.label,
               selectedFilter.takeIf { it != VpnFilter.ALL }?.label,
               activeTag?.let { "#$it" },
             ).joinToString(" · ")
@@ -832,7 +1028,109 @@ fun VpnScreen(
                 )
               }
             }
+
+            if (activeIndexedVpns.isNotEmpty()) {
+              FilledTonalButton(
+                onClick = {
+                  if (isBatchMode) {
+                    isBatchMode = false
+                    selectedBatchIds = emptySet()
+                  } else {
+                    if (selectedFilter == VpnFilter.ARCHIVED) {
+                      selectedFilter = VpnFilter.ALL
+                    }
+                    isBatchMode = true
+                  }
+                },
+                modifier = Modifier.testTag("vpn_toggle_batch_mode_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = VpnCompactButtonPadding,
+                colors =
+                  ButtonDefaults.filledTonalButtonColors(
+                    containerColor =
+                      if (isBatchMode) MaterialTheme.colorScheme.primary
+                      else MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor =
+                      if (isBatchMode) MaterialTheme.colorScheme.onPrimary
+                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                  ),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Checklist,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = if (isBatchMode) "Cerrar lote" else "Lote",
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                )
+              }
+
+              OutlinedButton(
+                onClick = { onOpenBulkPriceUpdate(emptySet()) },
+                modifier = Modifier.testTag("vpn_open_bulk_price_button"),
+                shape = RoundedCornerShape(12.dp),
+                contentPadding = VpnCompactButtonPadding,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.PriceChange,
+                  contentDescription = null,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Precios",
+                  fontWeight = FontWeight.SemiBold,
+                  maxLines = 1,
+                )
+              }
+            }
           }
+        }
+      }
+
+      item(key = "segment_chips", contentType = "filters") {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          val totalActive = activeIndexedVpns.size
+          val groupCount = data.summary.vpnGroupCount
+          val individualCount = data.summary.vpnIndividualCount
+          FilterChip(
+            selected = selectedSegment == VpnSegmentFilter.ALL,
+            onClick = { selectedSegment = VpnSegmentFilter.ALL },
+            label = { Text("Todos ($totalActive)") },
+            modifier = Modifier.testTag("vpn_segment_all"),
+          )
+          FilterChip(
+            selected = selectedSegment == VpnSegmentFilter.GROUP,
+            onClick = { selectedSegment = VpnSegmentFilter.GROUP },
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Filled.Groups,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+            },
+            label = { Text("Grupo ($groupCount)") },
+            modifier = Modifier.testTag("vpn_segment_group"),
+          )
+          FilterChip(
+            selected = selectedSegment == VpnSegmentFilter.INDIVIDUAL,
+            onClick = { selectedSegment = VpnSegmentFilter.INDIVIDUAL },
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Filled.Person,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+            },
+            label = { Text("Individual ($individualCount)") },
+            modifier = Modifier.testTag("vpn_segment_individual"),
+          )
         }
       }
 
@@ -842,15 +1140,30 @@ fun VpnScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           VpnFilter.entries.forEach { filter ->
+            if (
+              filter == VpnFilter.ARCHIVED &&
+              data.summary.vpnArchivedCount == 0 &&
+              selectedFilter != VpnFilter.ARCHIVED
+            ) {
+              return@forEach
+            }
             val label =
-              if (filter == VpnFilter.PROMISES && data.summary.vpnPromiseCount > 0) {
-                "${filter.label} (${data.summary.vpnPromiseCount})"
-              } else {
-                filter.label
+              when {
+                filter == VpnFilter.PROMISES && data.summary.vpnPromiseCount > 0 ->
+                  "${filter.label} (${data.summary.vpnPromiseCount})"
+                filter == VpnFilter.ARCHIVED ->
+                  "${filter.label} (${data.summary.vpnArchivedCount})"
+                else -> filter.label
               }
             FilterChip(
               selected = selectedFilter == filter,
-              onClick = { selectedFilter = filter },
+              onClick = {
+                selectedFilter = filter
+                if (filter == VpnFilter.ARCHIVED) {
+                  isBatchMode = false
+                  selectedBatchIds = emptySet()
+                }
+              },
               label = { Text(label) },
               modifier = Modifier.testTag("vpn_filter_${filter.name.lowercase()}"),
             )
@@ -858,7 +1171,7 @@ fun VpnScreen(
         }
       }
 
-      if (availableTags.isNotEmpty()) {
+      if (availableTags.isNotEmpty() && selectedFilter != VpnFilter.ARCHIVED) {
         item(key = "tag_chips", contentType = "tag_filters") {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -888,13 +1201,15 @@ fun VpnScreen(
       if (filteredVpns.isEmpty()) {
         item(key = "empty_state", contentType = "empty") {
           EmptyVpnCard(
-            profileLabel = data.activeProfile.label,
             isPromisesFilter = selectedFilter == VpnFilter.PROMISES,
+            isArchivedFilter = selectedFilter == VpnFilter.ARCHIVED,
+            segmentLabel = selectedSegment.takeIf { it != VpnSegmentFilter.ALL }?.label,
             searchQuery = searchQuery,
             activeTag = activeTag,
             onClearSearch = {
               searchQuery = ""
               selectedFilter = VpnFilter.ALL
+              selectedSegment = VpnSegmentFilter.ALL
               selectedTag = null
             },
           )
@@ -906,11 +1221,22 @@ fun VpnScreen(
           contentType = { if (isCompactMode && it.vpn.id !in expandedCardIds) "vpn_compact" else "vpn_card" },
         ) { item ->
           val isExpanded = !isCompactMode || item.vpn.id in expandedCardIds
+          val isSelectedForBatch = item.vpn.id in selectedBatchIds
           VpnAccountCard(
             item = item,
             defaultVpnDays = defaultVpnDays,
             isCompactMode = isCompactMode,
             isExpanded = isExpanded,
+            isBatchMode = isBatchMode && !item.vpn.archived,
+            isSelectedForBatch = isSelectedForBatch,
+            onToggleBatchSelect = {
+              selectedBatchIds =
+                if (item.vpn.id in selectedBatchIds) {
+                  selectedBatchIds - item.vpn.id
+                } else {
+                  selectedBatchIds + item.vpn.id
+                }
+            },
             onToggleExpand = {
               expandedCardIds =
                 if (item.vpn.id in expandedCardIds) {
@@ -928,11 +1254,73 @@ fun VpnScreen(
             onSendPaymentInfo = onSendPaymentInfo,
             onOpenHistory = onOpenHistory,
             onEdit = onEditVpn,
+            onArchiveToggle = onArchiveVpn,
             onDelete = onDeleteVpn,
           )
         }
       }
     }
+  }
+
+  pendingBatchSegmentTarget?.let { targetSegment ->
+    val isGroup = targetSegment == VpnAccount.SEGMENT_GROUP
+    val segmentLabel = if (isGroup) "Grupo" else "Individual"
+    val defaultFeeFormatted =
+      Formatters.formatCurrency(
+        if (isGroup) VpnAccount.DEFAULT_GROUP_FEE else VpnAccount.DEFAULT_INDIVIDUAL_FEE
+      )
+    val targets = selectedBatchAccounts
+    AlertDialog(
+      onDismissRequest = { pendingBatchSegmentTarget = null },
+      title = { Text("Pasar a $segmentLabel (${targets.size})") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Text(
+            text = "Se cambiará el tipo de ${targets.size} cliente(s) seleccionado(s) a $segmentLabel.",
+            style = MaterialTheme.typography.bodyMedium,
+          )
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(VpnActionShape)
+                .clickable { applyDefaultSegmentFee = !applyDefaultSegmentFee }
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Checkbox(
+              checked = applyDefaultSegmentFee,
+              onCheckedChange = { applyDefaultSegmentFee = it },
+              modifier = Modifier.testTag("vpn_batch_segment_apply_fee_checkbox"),
+            )
+            Text(
+              text = "También actualizar su cuota a $defaultFeeFormatted",
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            if (targets.isNotEmpty()) {
+              onBatchUpdateSegment(targets, targetSegment, applyDefaultSegmentFee)
+              isBatchMode = false
+              selectedBatchIds = emptySet()
+            }
+            pendingBatchSegmentTarget = null
+          },
+          modifier = Modifier.testTag("vpn_batch_segment_confirm_button"),
+        ) {
+          Text("Confirmar")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingBatchSegmentTarget = null }) {
+          Text("Cancelar")
+        }
+      },
+    )
   }
 }
 
@@ -974,11 +1362,46 @@ private fun VpnStatusTagPill(tag: String) {
 }
 
 @Composable
+private fun VpnSegmentBadge(isGroupClient: Boolean) {
+  val colorScheme = MaterialTheme.colorScheme
+  val bg =
+    if (isGroupClient) colorScheme.secondaryContainer
+    else colorScheme.surfaceVariant
+  val fg =
+    if (isGroupClient) colorScheme.onSecondaryContainer
+    else colorScheme.onSurfaceVariant
+  Row(
+    modifier =
+      Modifier.background(bg, VpnTagShape)
+        .padding(horizontal = 7.dp, vertical = 2.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    Icon(
+      imageVector = if (isGroupClient) Icons.Filled.Groups else Icons.Filled.Person,
+      contentDescription = null,
+      tint = fg,
+      modifier = Modifier.size(11.dp),
+    )
+    Text(
+      text = if (isGroupClient) "Grupo" else "Indiv.",
+      style = MaterialTheme.typography.labelSmall,
+      fontWeight = FontWeight.SemiBold,
+      color = fg,
+      maxLines = 1,
+    )
+  }
+}
+
+@Composable
 private fun VpnAccountCard(
   item: VpnCardUiModel,
   defaultVpnDays: Int,
   isCompactMode: Boolean,
   isExpanded: Boolean,
+  isBatchMode: Boolean,
+  isSelectedForBatch: Boolean,
+  onToggleBatchSelect: () -> Unit,
   onToggleExpand: () -> Unit,
   onTogglePaid: (VpnAccount, Boolean) -> Unit,
   onRenew30Days: (VpnAccount) -> Unit,
@@ -989,40 +1412,50 @@ private fun VpnAccountCard(
   onSendPaymentInfo: (VpnAccount) -> Unit,
   onOpenHistory: (VpnAccount) -> Unit,
   onEdit: (VpnAccount) -> Unit,
+  onArchiveToggle: (VpnAccount, Boolean) -> Unit,
   onDelete: (VpnAccount) -> Unit,
 ) {
   val vpn = item.vpn
   val colorScheme = MaterialTheme.colorScheme
+  var showOverflowMenu by remember { mutableStateOf(false) }
+
   val statusBg =
-    when (item.statusTone) {
-      VpnStatusTone.PAID_OK -> colorScheme.tertiaryContainer
-      VpnStatusTone.EXPIRED_OR_TODAY -> colorScheme.errorContainer
-      VpnStatusTone.TOMORROW -> colorScheme.secondaryContainer
-      VpnStatusTone.UPCOMING -> colorScheme.primaryContainer
+    when {
+      vpn.archived -> colorScheme.surfaceVariant
+      item.statusTone == VpnStatusTone.PAID_OK -> colorScheme.tertiaryContainer
+      item.statusTone == VpnStatusTone.EXPIRED_OR_TODAY -> colorScheme.errorContainer
+      item.statusTone == VpnStatusTone.TOMORROW -> colorScheme.secondaryContainer
+      else -> colorScheme.primaryContainer
     }
   val statusFg =
-    when (item.statusTone) {
-      VpnStatusTone.PAID_OK -> colorScheme.onTertiaryContainer
-      VpnStatusTone.EXPIRED_OR_TODAY -> colorScheme.onErrorContainer
-      VpnStatusTone.TOMORROW -> colorScheme.onSecondaryContainer
-      VpnStatusTone.UPCOMING -> colorScheme.onPrimaryContainer
+    when {
+      vpn.archived -> colorScheme.onSurfaceVariant
+      item.statusTone == VpnStatusTone.PAID_OK -> colorScheme.onTertiaryContainer
+      item.statusTone == VpnStatusTone.EXPIRED_OR_TODAY -> colorScheme.onErrorContainer
+      item.statusTone == VpnStatusTone.TOMORROW -> colorScheme.onSecondaryContainer
+      else -> colorScheme.onPrimaryContainer
     }
   val borderColor =
-    if (item.isUrgentBorder) {
-      colorScheme.secondary.copy(alpha = 0.7f)
-    } else {
-      colorScheme.outlineVariant
+    when {
+      isBatchMode && isSelectedForBatch -> colorScheme.primary
+      item.isUrgentBorder -> colorScheme.secondary.copy(alpha = 0.7f)
+      else -> colorScheme.outlineVariant
     }
 
   if (isCompactMode && !isExpanded) {
-    // Ultra-lightweight expandable compact row for scanning large client rosters rapidly
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .clip(VpnCardShape)
-          .background(colorScheme.surface)
-          .border(1.dp, borderColor, VpnCardShape)
-          .clickable(onClick = onToggleExpand)
+          .background(
+            if (isBatchMode && isSelectedForBatch) {
+              colorScheme.primaryContainer.copy(alpha = 0.25f)
+            } else {
+              colorScheme.surface
+            }
+          )
+          .border(if (isBatchMode && isSelectedForBatch) 1.5.dp else 1.dp, borderColor, VpnCardShape)
+          .clickable(onClick = if (isBatchMode) onToggleBatchSelect else onToggleExpand)
           .padding(horizontal = 12.dp, vertical = 10.dp)
           .testTag("vpn_compact_card_${vpn.id}"),
       verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1032,6 +1465,13 @@ private fun VpnAccountCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        if (isBatchMode) {
+          Checkbox(
+            checked = isSelectedForBatch,
+            onCheckedChange = { onToggleBatchSelect() },
+            modifier = Modifier.size(28.dp).testTag("vpn_batch_checkbox_${vpn.id}"),
+          )
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -1045,6 +1485,7 @@ private fun VpnAccountCard(
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f, fill = false),
             )
+            VpnSegmentBadge(vpn.isGroupClient)
             if (item.statusTag.isNotBlank()) {
               VpnStatusTagPill(item.statusTag)
             }
@@ -1063,12 +1504,14 @@ private fun VpnAccountCard(
           fontWeight = FontWeight.Bold,
           color = colorScheme.primary,
         )
-        Icon(
-          imageVector = Icons.Filled.ExpandMore,
-          contentDescription = "Expandir acciones del cliente",
-          tint = colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(20.dp),
-        )
+        if (!isBatchMode) {
+          Icon(
+            imageVector = Icons.Filled.ExpandMore,
+            contentDescription = "Expandir acciones del cliente",
+            tint = colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+          )
+        }
       }
 
       Row(
@@ -1111,14 +1554,19 @@ private fun VpnAccountCard(
     return
   }
 
-  // Lightweight direct container (background + border) avoids heavy nested M3 Surface/elevation
-  // wrappers per item during fast LazyColumn flings.
   Column(
     modifier =
       Modifier.fillMaxWidth()
         .clip(VpnCardShape)
-        .background(colorScheme.surface)
-        .border(1.dp, borderColor, VpnCardShape)
+        .background(
+          if (isBatchMode && isSelectedForBatch) {
+            colorScheme.primaryContainer.copy(alpha = 0.25f)
+          } else {
+            colorScheme.surface
+          }
+        )
+        .border(if (isBatchMode && isSelectedForBatch) 1.5.dp else 1.dp, borderColor, VpnCardShape)
+        .let { base -> if (isBatchMode) base.clickable(onClick = onToggleBatchSelect) else base }
         .padding(14.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
@@ -1126,11 +1574,18 @@ private fun VpnAccountCard(
       modifier =
         Modifier.fillMaxWidth()
           .let { base ->
-            if (isCompactMode) base.clickable(onClick = onToggleExpand) else base
+            if (!isBatchMode && isCompactMode) base.clickable(onClick = onToggleExpand) else base
           },
       verticalAlignment = Alignment.Top,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
+      if (isBatchMode) {
+        Checkbox(
+          checked = isSelectedForBatch,
+          onCheckedChange = { onToggleBatchSelect() },
+          modifier = Modifier.padding(end = 6.dp).size(28.dp).testTag("vpn_batch_checkbox_${vpn.id}"),
+        )
+      }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
@@ -1143,6 +1598,7 @@ private fun VpnAccountCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
           )
+          VpnSegmentBadge(vpn.isGroupClient)
           if (item.statusTag.isNotBlank()) {
             VpnStatusTagPill(item.statusTag)
           }
@@ -1167,12 +1623,17 @@ private fun VpnAccountCard(
             color = colorScheme.primary,
           )
           Text(
-            text = "A cobrar",
+            text = if (vpn.archived) "Inactivo" else if (vpn.isPaid) "Pagado" else "A cobrar",
             style = MaterialTheme.typography.labelSmall,
-            color = colorScheme.onSurfaceVariant,
+            color =
+              when {
+                vpn.archived -> colorScheme.onSurfaceVariant
+                vpn.isPaid -> colorScheme.tertiary
+                else -> colorScheme.onSurfaceVariant
+              },
           )
         }
-        if (isCompactMode) {
+        if (isCompactMode && !isBatchMode) {
           Icon(
             imageVector = Icons.Filled.ExpandLess,
             contentDescription = "Contraer tarjeta",
@@ -1203,18 +1664,20 @@ private fun VpnAccountCard(
       }
 
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-          imageVector =
-            if (vpn.notifyOneDayBefore) Icons.Filled.NotificationsActive
-            else Icons.Filled.NotificationsOff,
-          contentDescription =
-            if (vpn.notifyOneDayBefore) "Alerta 1 día antes activa" else "Alerta desactivada",
-          tint =
-            if (vpn.notifyOneDayBefore) colorScheme.secondary
-            else colorScheme.onSurfaceVariant,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
+        if (!vpn.archived) {
+          Icon(
+            imageVector =
+              if (vpn.notifyOneDayBefore) Icons.Filled.NotificationsActive
+              else Icons.Filled.NotificationsOff,
+            contentDescription =
+              if (vpn.notifyOneDayBefore) "Alerta 1 día antes activa" else "Alerta desactivada",
+            tint =
+              if (vpn.notifyOneDayBefore) colorScheme.secondary
+              else colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+        }
         Text(
           text = item.formattedExpiration,
           style = MaterialTheme.typography.labelMedium,
@@ -1279,142 +1742,225 @@ private fun VpnAccountCard(
       }
     }
 
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      OutlinedButton(
-        onClick = { onTogglePaid(vpn, !vpn.isPaid) },
-        modifier = Modifier.weight(1f).testTag("vpn_paid_toggle_${vpn.id}"),
-        shape = VpnActionShape,
-        contentPadding = VpnCompactButtonPadding,
-        colors =
-          if (vpn.isPaid) {
-            ButtonDefaults.outlinedButtonColors(contentColor = colorScheme.tertiary)
-          } else {
-            ButtonDefaults.outlinedButtonColors(contentColor = colorScheme.error)
-          },
-      ) {
-        Icon(
-          imageVector = Icons.Filled.CheckCircle,
-          contentDescription = null,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(if (vpn.isPaid) "Pagado" else "Pendiente", maxLines = 1)
-      }
+    if (!isBatchMode) {
+      if (vpn.archived) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Button(
+            onClick = { onArchiveToggle(vpn, false) },
+            modifier = Modifier.weight(1f).testTag("vpn_reactivate_button_${vpn.id}"),
+            shape = VpnActionShape,
+            contentPadding = VpnCompactButtonPadding,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Unarchive,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Reactivar cliente", maxLines = 1)
+          }
+          IconButton(
+            onClick = { onOpenHistory(vpn) },
+            modifier = Modifier.testTag("vpn_history_button_${vpn.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.History,
+              contentDescription = "Ver historial de pagos",
+              tint = colorScheme.secondary,
+            )
+          }
+          IconButton(
+            onClick = { onDelete(vpn) },
+            modifier = Modifier.testTag("vpn_delete_button_${vpn.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.DeleteOutline,
+              contentDescription = "Eliminar definitivamente",
+              tint = colorScheme.error,
+            )
+          }
+        }
+      } else {
+        // Decluttered single primary action row + overflow menu for secondary actions
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Button(
+            onClick = { onRenew30Days(vpn) },
+            modifier = Modifier.weight(1.1f).testTag("vpn_renew_button_${vpn.id}"),
+            shape = VpnActionShape,
+            contentPadding = VpnCompactButtonPadding,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Autorenew,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text("Cobrar +${defaultVpnDays}d", maxLines = 1)
+          }
 
-      Button(
-        onClick = { onRenew30Days(vpn) },
-        modifier = Modifier.weight(1.15f).testTag("vpn_renew_button_${vpn.id}"),
-        shape = VpnActionShape,
-        contentPadding = VpnCompactButtonPadding,
-      ) {
-        Icon(
-          imageVector = Icons.Filled.Autorenew,
-          contentDescription = null,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text("Cobrar +${defaultVpnDays}d", maxLines = 1)
-      }
+          FilledTonalButton(
+            onClick = { onSendWhatsApp(vpn) },
+            modifier = Modifier.weight(0.95f).testTag("vpn_whatsapp_button_${vpn.id}"),
+            shape = VpnActionShape,
+            contentPadding = VpnCompactButtonPadding,
+            colors =
+              ButtonDefaults.filledTonalButtonColors(
+                containerColor = colorScheme.tertiaryContainer,
+                contentColor = colorScheme.onTertiaryContainer,
+              ),
+          ) {
+            Icon(
+              imageVector = Icons.AutoMirrored.Filled.Send,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text("WhatsApp", maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
 
-      IconButton(
-        onClick = { onShowReceipt(vpn) },
-        modifier = Modifier.testTag("vpn_receipt_button_${vpn.id}"),
-      ) {
-        Icon(
-          imageVector = Icons.Filled.ReceiptLong,
-          contentDescription = "Enviar comprobante de pago",
-          tint = if (vpn.isPaid) colorScheme.tertiary else colorScheme.primary,
-        )
-      }
-      IconButton(onClick = { onEdit(vpn) }) {
-        Icon(
-          imageVector = Icons.Filled.Edit,
-          contentDescription = "Editar cliente",
-          tint = colorScheme.onSurfaceVariant,
-        )
-      }
-      IconButton(onClick = { onDelete(vpn) }) {
-        Icon(
-          imageVector = Icons.Filled.DeleteOutline,
-          contentDescription = "Eliminar cliente",
-          tint = colorScheme.error,
-        )
-      }
-    }
+          IconButton(
+            onClick = { onSendPaymentInfo(vpn) },
+            modifier = Modifier.testTag("vpn_payment_info_button_${vpn.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.AccountBalance,
+              contentDescription = "Enviar datos de usuario y cobro (Alias / CBU)",
+              tint = colorScheme.primary,
+            )
+          }
 
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      FilledTonalButton(
-        onClick = { onOpenPromiseEditor(vpn) },
-        modifier = Modifier.weight(0.95f).testTag("vpn_promise_button_${vpn.id}"),
-        shape = VpnActionShape,
-        contentPadding = VpnCompactButtonPadding,
-        colors =
-          ButtonDefaults.filledTonalButtonColors(
-            containerColor = colorScheme.secondaryContainer,
-            contentColor = colorScheme.onSecondaryContainer,
-          ),
-      ) {
-        Icon(
-          imageVector = Icons.Filled.EventAvailable,
-          contentDescription = null,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(if (item.hasActivePromise) "Cambiar fecha" else "Promesa", maxLines = 1)
-      }
-
-      FilledTonalButton(
-        onClick = { onSendWhatsApp(vpn) },
-        modifier = Modifier.weight(1.05f).testTag("vpn_whatsapp_button_${vpn.id}"),
-        shape = VpnActionShape,
-        contentPadding = VpnCompactButtonPadding,
-        colors =
-          ButtonDefaults.filledTonalButtonColors(
-            containerColor = colorScheme.tertiaryContainer,
-            contentColor = colorScheme.onTertiaryContainer,
-          ),
-      ) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Filled.Send,
-          contentDescription = null,
-          modifier = Modifier.size(16.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text = "WhatsApp",
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
-      IconButton(
-        onClick = { onOpenHistory(vpn) },
-        modifier = Modifier.testTag("vpn_history_button_${vpn.id}"),
-      ) {
-        Icon(
-          imageVector = Icons.Filled.History,
-          contentDescription = "Ver historial de pagos",
-          tint = colorScheme.secondary,
-        )
-      }
-
-      IconButton(
-        onClick = { onSendPaymentInfo(vpn) },
-        modifier = Modifier.testTag("vpn_payment_info_button_${vpn.id}"),
-      ) {
-        Icon(
-          imageVector = Icons.Filled.AccountBalance,
-          contentDescription = "Enviar datos de usuario y cobro (Alias / CBU)",
-          tint = colorScheme.primary,
-        )
+          Box {
+            IconButton(
+              onClick = { showOverflowMenu = true },
+              modifier = Modifier.testTag("vpn_more_menu_${vpn.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.MoreVert,
+                contentDescription = "Más acciones del cliente",
+                tint = colorScheme.onSurfaceVariant,
+              )
+            }
+            DropdownMenu(
+              expanded = showOverflowMenu,
+              onDismissRequest = { showOverflowMenu = false },
+            ) {
+              DropdownMenuItem(
+                text = { Text(if (vpn.isPaid) "Marcar como pendiente" else "Marcar como pagado") },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = if (vpn.isPaid) colorScheme.error else colorScheme.tertiary,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onTogglePaid(vpn, !vpn.isPaid)
+                },
+                modifier = Modifier.testTag("vpn_paid_toggle_${vpn.id}"),
+              )
+              DropdownMenuItem(
+                text = { Text(if (item.hasActivePromise) "Cambiar fecha promesa" else "Promesa de pago") },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.EventAvailable,
+                    contentDescription = null,
+                    tint = colorScheme.secondary,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onOpenPromiseEditor(vpn)
+                },
+                modifier = Modifier.testTag("vpn_promise_button_${vpn.id}"),
+              )
+              DropdownMenuItem(
+                text = { Text("Historial de pagos") },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.History,
+                    contentDescription = null,
+                    tint = colorScheme.secondary,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onOpenHistory(vpn)
+                },
+                modifier = Modifier.testTag("vpn_history_button_${vpn.id}"),
+              )
+              DropdownMenuItem(
+                text = { Text("Comprobante de pago") },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.ReceiptLong,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onShowReceipt(vpn)
+                },
+                modifier = Modifier.testTag("vpn_receipt_button_${vpn.id}"),
+              )
+              DropdownMenuItem(
+                text = { Text("Editar cliente") },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.Edit,
+                    contentDescription = null,
+                    tint = colorScheme.onSurfaceVariant,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onEdit(vpn)
+                },
+                modifier = Modifier.testTag("vpn_edit_button_${vpn.id}"),
+              )
+              HorizontalDivider()
+              DropdownMenuItem(
+                text = { Text("Archivar (dar de baja)") },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.Archive,
+                    contentDescription = null,
+                    tint = colorScheme.onSurfaceVariant,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onArchiveToggle(vpn, true)
+                },
+                modifier = Modifier.testTag("vpn_archive_button_${vpn.id}"),
+              )
+              DropdownMenuItem(
+                text = { Text("Eliminar definitivamente", color = colorScheme.error) },
+                leadingIcon = {
+                  Icon(
+                    imageVector = Icons.Filled.DeleteOutline,
+                    contentDescription = null,
+                    tint = colorScheme.error,
+                  )
+                },
+                onClick = {
+                  showOverflowMenu = false
+                  onDelete(vpn)
+                },
+                modifier = Modifier.testTag("vpn_delete_button_${vpn.id}"),
+              )
+            }
+          }
+        }
       }
     }
   }
@@ -1422,13 +1968,14 @@ private fun VpnAccountCard(
 
 @Composable
 private fun EmptyVpnCard(
-  profileLabel: String,
   isPromisesFilter: Boolean = false,
+  isArchivedFilter: Boolean = false,
+  segmentLabel: String? = null,
   searchQuery: String = "",
   activeTag: String? = null,
   onClearSearch: () -> Unit = {},
 ) {
-  val isFilteredEmpty = searchQuery.isNotBlank() || activeTag != null
+  val isFilteredEmpty = searchQuery.isNotBlank() || activeTag != null || segmentLabel != null
   Column(
     modifier =
       Modifier.fillMaxWidth()
@@ -1443,6 +1990,7 @@ private fun EmptyVpnCard(
       imageVector =
         when {
           isFilteredEmpty -> Icons.Filled.SearchOff
+          isArchivedFilter -> Icons.Filled.Archive
           isPromisesFilter -> Icons.Filled.EventAvailable
           else -> Icons.Filled.People
         },
@@ -1455,8 +2003,10 @@ private fun EmptyVpnCard(
         when {
           searchQuery.isNotBlank() -> "Sin resultados para \"$searchQuery\""
           activeTag != null -> "Sin clientes con la etiqueta \"$activeTag\""
-          isPromisesFilter -> "Sin promesas de pago en $profileLabel"
-          else -> "Sin clientes en $profileLabel"
+          isArchivedFilter -> "Sin clientes archivados"
+          segmentLabel != null -> "Sin clientes en \"$segmentLabel\""
+          isPromisesFilter -> "Sin promesas de pago activas"
+          else -> "Todavía no hay clientes cargados"
         },
       style = MaterialTheme.typography.titleMedium,
     )
@@ -1464,11 +2014,13 @@ private fun EmptyVpnCard(
       text =
         when {
           isFilteredEmpty ->
-            "Probá buscando por otro nombre, @usuario, plan, etiqueta o últimos dígitos del teléfono."
+            "Probá limpiando los filtros o buscando por otro nombre, @usuario, plan, etiqueta o teléfono."
+          isArchivedFilter ->
+            "Cuando un cliente se da de baja, podés archivarlo desde el menú ⋮ para conservar su historial sin ensuciar tus alertas."
           isPromisesFilter ->
-            "Tocá 'Promesa' en cualquier cliente para agendar la fecha en que te prometió pagar y recibir el aviso ese día."
+            "Abrí el menú ⋮ de cualquier cliente y tocá 'Promesa de pago' para agendar la fecha prometida."
           else ->
-            "Tocá + Cliente para registrar vencimientos, el monto a cobrar, promesas de pago y tu aviso 1 día antes."
+            "Tocá + Cliente para registrar clientes Individuales ($8.000) o del Grupo ($4.000) con aviso 1 día antes."
         },
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -82,6 +82,16 @@ fun GroupBroadcastDialog(
   onCopyMessage: (String) -> Unit,
   onDismiss: () -> Unit,
 ) {
+  val activeAccounts = remember(accounts) { accounts.filter { !it.archived } }
+  val groupAccounts = remember(activeAccounts) { activeAccounts.filter { it.isGroupClient } }
+  var onlyGroupSegment by rememberSaveable(groupAccounts.isNotEmpty()) {
+    mutableStateOf(groupAccounts.isNotEmpty())
+  }
+  val scopedAccounts =
+    remember(activeAccounts, groupAccounts, onlyGroupSegment) {
+      if (onlyGroupSegment) groupAccounts else activeAccounts
+    }
+
   var activeTab by rememberSaveable { mutableStateOf(GroupBroadcastTab.STATUS_LIST) }
 
   // Tab 1: Status list state
@@ -94,8 +104,8 @@ fun GroupBroadcastDialog(
   val defaultMonthTitle = remember(selectedMonthKey) {
     "Renovación ${Formatters.formatMonthTitle(selectedMonthKey)}"
   }
-  val detectedFee = remember(accounts) {
-    GroupMessageHelper.detectDefaultGroupFee(accounts)
+  val detectedFee = remember(scopedAccounts) {
+    GroupMessageHelper.detectDefaultGroupFee(scopedAccounts)
       .toBigDecimal()
       .stripTrailingZeros()
       .toPlainString()
@@ -106,13 +116,13 @@ fun GroupBroadcastDialog(
   var includePaymentDetails by rememberSaveable { mutableStateOf(true) }
   var includeMemberCounts by rememberSaveable { mutableStateOf(true) }
 
-  val counts = remember(accounts) { GroupMessageHelper.computeStatusCounts(accounts) }
+  val counts = remember(scopedAccounts) { GroupMessageHelper.computeStatusCounts(scopedAccounts) }
   val defaultDays = settings.defaultVpnDays.toInt().coerceIn(1, 365)
 
   val statusListMessage =
-    remember(accounts, settings, listScope, includeUsername, includeExpirationDate, includePaymentFooter) {
+    remember(scopedAccounts, settings, listScope, includeUsername, includeExpirationDate, includePaymentFooter) {
       GroupMessageHelper.buildGroupStatusListMessage(
-        accounts = accounts,
+        accounts = scopedAccounts,
         settings = settings,
         scope = listScope,
         includeUsername = includeUsername,
@@ -209,6 +219,49 @@ fun GroupBroadcastDialog(
               Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "Cerrar herramientas de grupo",
+              )
+            }
+          }
+
+          // Audience segment filter (Grupo $4.000 vs Todos activos)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            FilterChip(
+              selected = onlyGroupSegment,
+              onClick = { onlyGroupSegment = true },
+              label = { Text("Solo Grupo (${groupAccounts.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+              modifier = Modifier.weight(1f).testTag("group_audience_only_group"),
+            )
+            FilterChip(
+              selected = !onlyGroupSegment,
+              onClick = { onlyGroupSegment = false },
+              label = { Text("Todos activos (${activeAccounts.size})", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+              modifier = Modifier.weight(1f).testTag("group_audience_all"),
+            )
+          }
+
+          if (onlyGroupSegment && groupAccounts.isEmpty()) {
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(GroupStatShape)
+                  .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f))
+                  .padding(10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = "Todavía no marcaste clientes como \"Grupo\". Editá un cliente y elegí \"Grupo · $4.000\" o cambiá a \"Todos activos\".",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
               )
             }
           }

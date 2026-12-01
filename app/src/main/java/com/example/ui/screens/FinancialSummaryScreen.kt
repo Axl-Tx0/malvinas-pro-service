@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.TableChart
@@ -76,6 +77,7 @@ private data class CategoryBreakdown(
 fun FinancialSummaryScreen(
   data: DashboardData,
   onAddTransaction: () -> Unit,
+  onOpenRecurringExpenses: () -> Unit = {},
   onExportPdf: (FinancialExportRequest) -> Unit = {},
   onExportCsv: (FinancialExportRequest) -> Unit = {},
   onSharePdf: (FinancialExportRequest) -> Unit = {},
@@ -128,7 +130,7 @@ fun FinancialSummaryScreen(
           color = MaterialTheme.colorScheme.onBackground,
         )
         Text(
-          text = "Visualizá ingresos y gastos mensuales totales (Servicios Premium)",
+          text = "Visualizá ingresos, gastos fijos y balance mensual",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -164,6 +166,73 @@ fun FinancialSummaryScreen(
       )
     }
 
+    item(key = "recurring_expenses_card", contentType = "recurring") {
+      val activeFixed = remember(data.recurringExpenses) { data.recurringExpenses.filter { it.active } }
+      val activeFixedTotal = remember(activeFixed) { activeFixed.sumOf { it.amount } }
+      Card(
+        modifier = Modifier.fillMaxWidth().testTag("financial_recurring_expenses_card"),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(16.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Repeat,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.error,
+              modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Gastos fijos mensuales",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text =
+                  if (activeFixed.isEmpty()) {
+                    "Cargá servidores VPS, paneles o dominios para registrarlos en 1 toque cada mes."
+                  } else if (data.summary.pendingRecurringExpensesCount > 0) {
+                    "${activeFixed.size} activo(s) (${Formatters.formatCurrency(activeFixedTotal)}/mes) · ${data.summary.pendingRecurringExpensesCount} pendiente(s) este mes"
+                  } else {
+                    "${activeFixed.size} activo(s) (${Formatters.formatCurrency(activeFixedTotal)}/mes) · Todo registrado este mes"
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          FilledTonalButton(
+            onClick = onOpenRecurringExpenses,
+            modifier = Modifier.fillMaxWidth().testTag("financial_manage_recurring_button"),
+            shape = RoundedCornerShape(12.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Repeat,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              if (data.summary.pendingRecurringExpensesCount > 0) {
+                "Registrar gastos fijos (${data.summary.pendingRecurringExpensesCount})"
+              } else {
+                "Gestionar gastos fijos"
+              }
+            )
+          }
+        }
+      }
+    }
+
     item(key = "export_balance", contentType = "export") {
       val exportRequest =
         remember(data.settings.businessName, monthsCount, scopedTransactions, displayedPoints) {
@@ -186,7 +255,7 @@ fun FinancialSummaryScreen(
     if (!hasAnyActivity) {
       item(key = "empty_chart", contentType = "empty") {
         EmptyFinancialChartCard(
-          scopeLabel = "Servicios Premium",
+          scopeLabel = "todos tus movimientos",
           monthsCount = monthsCount,
           onAddTransaction = onAddTransaction,
         )

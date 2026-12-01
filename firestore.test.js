@@ -388,6 +388,21 @@ test("Authorized owner can create and update VpnAccount including payment promis
       ...validVpn(ALICE_UID),
       statusTag: "Paga fin de mes",
       referredBy: "Juan Pérez",
+      clientSegment: "group",
+      archived: false,
+    })
+  );
+  await assertSucceeds(
+    ref.update({
+      clientSegment: "individual",
+      archived: true,
+      updatedAt: pastTimestamp(),
+    })
+  );
+  await assertFails(
+    ref.update({
+      clientSegment: "enterprise",
+      updatedAt: pastTimestamp(),
     })
   );
   await assertFails(
@@ -918,4 +933,66 @@ test("UserSettings accepts valid payment details (alias, CBU/CVU, holder, bank, 
     })
   );
 });
+
+test("Authorized owner can CRUD RecurringExpense; rejects invalid dueDay/amount/monthKey and cross-user access", async () => {
+  await authorizeEmail(ALICE_EMAIL, true);
+  await authorizeEmail(BOB_EMAIL, true);
+
+  const aliceDb = aliceContext().firestore();
+  const bobDb = bobContext().firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  const ref = aliceDb.collection(`users/${ALICE_UID}/recurringExpenses`).doc("exp_vps");
+  await assertSucceeds(
+    ref.set({
+      userId: ALICE_UID,
+      title: "Servidor VPS Principal",
+      category: "Infraestructura",
+      amount: 25000,
+      dueDay: 5,
+      active: true,
+      lastAppliedMonthKey: "",
+      notes: "Pago mensual en USD",
+      createdAt: pastTimestamp(),
+      updatedAt: pastTimestamp(),
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection(`users/${ALICE_UID}/recurringExpenses`).get());
+  await assertSucceeds(
+    ref.update({
+      lastAppliedMonthKey: "2026-11",
+      amount: 27500,
+      updatedAt: pastTimestamp(),
+    })
+  );
+
+  // Reject invalid dueDay, non-positive amount, invalid monthKey
+  await assertFails(
+    ref.update({
+      dueDay: 32,
+      updatedAt: pastTimestamp(),
+    })
+  );
+  await assertFails(
+    ref.update({
+      amount: 0,
+      updatedAt: pastTimestamp(),
+    })
+  );
+  await assertFails(
+    ref.update({
+      lastAppliedMonthKey: "11-2026",
+      updatedAt: pastTimestamp(),
+    })
+  );
+
+  // Cross-user and unauthenticated denied
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/recurringExpenses`).get());
+  await assertFails(bobDb.collection(`users/${ALICE_UID}/recurringExpenses`).doc("exp_vps").get());
+  await assertFails(unauthDb.collection(`users/${ALICE_UID}/recurringExpenses`).get());
+
+  await assertSucceeds(ref.delete());
+});
+
 

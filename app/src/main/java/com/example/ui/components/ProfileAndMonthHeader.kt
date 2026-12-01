@@ -1,8 +1,6 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,8 +19,6 @@ import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.Workspaces
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,105 +29,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.model.ProfileType
 import com.example.util.Formatters
-
-@Composable
-fun ProfileSwitcherBar(
-  activeProfile: ProfileType,
-  onSelectProfile: (ProfileType) -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(16.dp),
-    color = MaterialTheme.colorScheme.surfaceVariant,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      ProfilePillOption(
-        profile = ProfileType.COMMON,
-        selected = activeProfile == ProfileType.COMMON,
-        onClick = { onSelectProfile(ProfileType.COMMON) },
-        modifier = Modifier.weight(1f).testTag("profile_tab_common"),
-      )
-      ProfilePillOption(
-        profile = ProfileType.PREMIUM,
-        selected = activeProfile == ProfileType.PREMIUM,
-        onClick = { onSelectProfile(ProfileType.PREMIUM) },
-        modifier = Modifier.weight(1f).testTag("profile_tab_premium"),
-      )
-    }
-  }
-}
-
-@Composable
-private fun ProfilePillOption(
-  profile: ProfileType,
-  selected: Boolean,
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val isPremium = profile == ProfileType.PREMIUM
-  val targetContainer =
-    when {
-      selected && isPremium -> MaterialTheme.colorScheme.secondaryContainer
-      selected && !isPremium -> MaterialTheme.colorScheme.primaryContainer
-      else -> MaterialTheme.colorScheme.surfaceVariant
-    }
-  val targetContent =
-    when {
-      selected && isPremium -> MaterialTheme.colorScheme.onSecondaryContainer
-      selected && !isPremium -> MaterialTheme.colorScheme.onPrimaryContainer
-      else -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-  val containerColor by animateColorAsState(targetValue = targetContainer, label = "profileBg")
-  val contentColor by animateColorAsState(targetValue = targetContent, label = "profileFg")
-
-  Surface(
-    modifier =
-      modifier
-        .minimumInteractiveComponentSize()
-        .clip(RoundedCornerShape(12.dp))
-        .clickable(onClick = onClick),
-    shape = RoundedCornerShape(12.dp),
-    color = containerColor,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.Center,
-    ) {
-      Icon(
-        imageVector = if (isPremium) Icons.Filled.Star else Icons.Filled.Workspaces,
-        contentDescription = null,
-        tint = contentColor,
-        modifier = Modifier.size(16.dp),
-      )
-      Spacer(modifier = Modifier.width(6.dp))
-      Text(
-        text = profile.label,
-        style = MaterialTheme.typography.labelLarge,
-        color = contentColor,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
-}
 
 @Composable
 fun MonthSelectorBar(

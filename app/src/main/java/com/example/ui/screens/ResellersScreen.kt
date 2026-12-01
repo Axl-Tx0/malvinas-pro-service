@@ -21,17 +21,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,16 +56,18 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.data.model.ProfileType
 import com.example.data.model.Reseller
 import com.example.ui.components.AlbicelesteRibbonStripe
 import com.example.ui.viewmodel.DashboardData
@@ -109,6 +116,8 @@ fun ResellersScreen(
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by remember { mutableStateOf(ResellerFilter.ALL) }
+  var searchQuery by rememberSaveable { mutableStateOf("") }
+  val focusManager = LocalFocusManager.current
   val listState = rememberLazyListState()
 
   val indexedResellers =
@@ -165,15 +174,28 @@ fun ResellersScreen(
     }
 
   val filteredResellers =
-    remember(indexedResellers, selectedFilter) {
-      when (selectedFilter) {
-        ResellerFilter.ALL -> indexedResellers
-        ResellerFilter.SOON ->
-          indexedResellers.filter { it.reseller.expirationMillis > 0L && it.daysLeft in 0..3 }
-        ResellerFilter.EXPIRED ->
-          indexedResellers.filter { it.reseller.expirationMillis > 0L && it.daysLeft < 0 }
-        ResellerFilter.WITH_CREDITS -> indexedResellers.filter { it.reseller.creditsCount > 0L }
-        ResellerFilter.ZERO_CREDITS -> indexedResellers.filter { it.reseller.creditsCount <= 0L }
+    remember(indexedResellers, selectedFilter, searchQuery) {
+      val byFilter =
+        when (selectedFilter) {
+          ResellerFilter.ALL -> indexedResellers
+          ResellerFilter.SOON ->
+            indexedResellers.filter { it.reseller.expirationMillis > 0L && it.daysLeft in 0..3 }
+          ResellerFilter.EXPIRED ->
+            indexedResellers.filter { it.reseller.expirationMillis > 0L && it.daysLeft < 0 }
+          ResellerFilter.WITH_CREDITS -> indexedResellers.filter { it.reseller.creditsCount > 0L }
+          ResellerFilter.ZERO_CREDITS -> indexedResellers.filter { it.reseller.creditsCount <= 0L }
+        }
+      val normQuery = Formatters.normalizeForSearch(searchQuery)
+      val digitsQuery = searchQuery.filter { it.isDigit() }
+      if (normQuery.isBlank()) {
+        byFilter
+      } else {
+        byFilter.filter { item ->
+          val r = item.reseller
+          Formatters.normalizeForSearch(r.name).contains(normQuery) ||
+            Formatters.normalizeForSearch(r.notes).contains(normQuery) ||
+            (digitsQuery.length >= 2 && r.phone.filter { it.isDigit() }.contains(digitsQuery))
+        }
       }
     }
 
@@ -183,6 +205,36 @@ fun ResellersScreen(
     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
+    item(key = "resellers_search", contentType = "search") {
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { if (it.length <= 80) searchQuery = it },
+        modifier = Modifier.fillMaxWidth().testTag("resellers_search_input"),
+        placeholder = { Text("Buscar revendedor por nombre, tel. o notas...") },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = "Buscar revendedor",
+            tint = MaterialTheme.colorScheme.primary,
+          )
+        },
+        trailingIcon = {
+          if (searchQuery.isNotEmpty()) {
+            IconButton(
+              onClick = { searchQuery = "" },
+              modifier = Modifier.testTag("resellers_search_clear_button"),
+            ) {
+              Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+            }
+          }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+      )
+    }
+
     item(key = "hero", contentType = "hero") {
       ResellersSummaryHeroCard(data = data)
     }
@@ -328,13 +380,7 @@ fun ResellersScreen(
 
 @Composable
 private fun ResellersSummaryHeroCard(data: DashboardData) {
-  val isPremium = data.activeProfile == ProfileType.PREMIUM
-  val gradientStart =
-    if (isPremium) {
-      MaterialTheme.colorScheme.secondaryContainer
-    } else {
-      MaterialTheme.colorScheme.primaryContainer
-    }
+  val gradientStart = MaterialTheme.colorScheme.secondaryContainer
 
   Card(
     modifier = Modifier.fillMaxWidth().testTag("resellers_hero_card"),
@@ -362,7 +408,7 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
         ) {
           Column {
             Text(
-              text = "Total general de créditos · ${data.activeProfile.shortLabel}",
+              text = "Total general de créditos",
               style = MaterialTheme.typography.labelLarge,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -382,9 +428,7 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
               Icon(
                 imageVector = Icons.Filled.Storefront,
                 contentDescription = null,
-                tint =
-                  if (isPremium) MaterialTheme.colorScheme.secondary
-                  else MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.secondary,
               )
             }
           }

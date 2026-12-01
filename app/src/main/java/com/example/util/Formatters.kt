@@ -167,6 +167,29 @@ object Formatters {
     return cal.timeInMillis
   }
 
+  fun localNoonForMonthAndDay(monthKey: String, dayOfMonth: Int): Long {
+    val parts = monthKey.split("-")
+    val year = parts.getOrNull(0)?.toIntOrNull()
+    val month = parts.getOrNull(1)?.toIntOrNull()
+    if (year == null || month == null || month !in 1..12) {
+      return System.currentTimeMillis()
+    }
+    val cal =
+      threadCalendar().apply {
+        clear()
+        set(Calendar.YEAR, year)
+        set(Calendar.MONTH, month - 1)
+        set(Calendar.DAY_OF_MONTH, 1)
+      }
+    val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+    cal.set(Calendar.DAY_OF_MONTH, dayOfMonth.coerceIn(1, maxDay))
+    cal.set(Calendar.HOUR_OF_DAY, 12)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    return cal.timeInMillis
+  }
+
   fun addDaysLocalNoon(baseMillis: Long, days: Int): Long {
     val cal =
       threadCalendar().apply {

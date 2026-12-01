@@ -407,19 +407,21 @@ class EnhancementsUnitTest {
           clientName = "Sofía Ruiz",
           vpnUsername = "sofia_01",
           clientPhone = "+5491155551234",
-          planName = "Plan VIP 30d",
-          amountToCharge = 12500.0,
+          planName = "Plan Grupo 30d",
+          amountToCharge = 4000.0,
           expirationMillis = exp,
           isPaid = true,
           statusTag = "VIP",
           referredBy = "Lucas M.",
           notes = "=SUM(A1:A2); nota con punto y coma",
+          clientSegment = com.example.data.model.VpnAccount.SEGMENT_GROUP,
         )
       )
 
     val exported = ClientCsvHelper.buildClientsCsv(original)
     assertTrue(exported.startsWith("\uFEFF"))
-    assertTrue(exported.contains("Nombre;Usuario;Teléfono;Plan;Monto;Vencimiento;Pagado;Etiqueta;Referido por;Notas"))
+    assertTrue(exported.contains("Nombre;Usuario;Teléfono;Tipo;Plan;Monto;Vencimiento;Pagado;Etiqueta;Referido por;Notas"))
+    assertTrue(exported.contains(";Grupo;"))
     // Formula prefix neutralized in CSV output (CWE-1236)
     assertTrue(exported.contains("\"'=SUM(A1:A2); nota con punto y coma\""))
 
@@ -430,19 +432,20 @@ class EnhancementsUnitTest {
     assertEquals("Sofía Ruiz", acc.clientName)
     assertEquals("sofia_01", acc.vpnUsername)
     assertEquals("+5491155551234", acc.clientPhone)
-    assertEquals("Plan VIP 30d", acc.planName)
-    assertEquals(12500.0, acc.amountToCharge, 0.01)
+    assertEquals("Plan Grupo 30d", acc.planName)
+    assertEquals(4000.0, acc.amountToCharge, 0.01)
     assertEquals("20/12/2026", Formatters.formatDate(acc.expirationMillis))
     assertTrue(acc.isPaid)
+    assertTrue(acc.isGroupClient)
     assertEquals("VIP", acc.statusTag)
     assertEquals("Lucas M.", acc.referredBy)
     assertEquals("=SUM(A1:A2); nota con punto y coma", acc.notes)
 
-    // Also test comma-separated Excel/Sheets import with ISO dates and ARS formatted amount
+    // Also test comma-separated Excel/Sheets import without Tipo column (defaults to Individual)
     val commaCsv =
       """
       Nombre,Usuario,Telefono,Plan,Monto,Vencimiento,Pagado,Etiqueta,Notas
-      "Martín, Pérez",martin_p,1144556677,Mensual,"$10.500,50",2026-12-25,NO,Debe saldo,"Paga el lunes"
+      "Martín, Pérez",martin_p,1144556677,Mensual,"$8.000,50",2026-12-25,NO,Paga fin de mes,"Paga el lunes"
       ,,,,,,,,
       """.trimIndent()
     val commaParsed = ClientCsvHelper.parseClientsCsv(commaCsv, profileId = "premium")
@@ -451,10 +454,11 @@ class EnhancementsUnitTest {
     val second = commaParsed.accounts.first()
     assertEquals("Martín, Pérez", second.clientName)
     assertEquals("martin_p", second.vpnUsername)
-    assertEquals(10500.50, second.amountToCharge, 0.01)
+    assertEquals(8000.50, second.amountToCharge, 0.01)
     assertEquals("25/12/2026", Formatters.formatDate(second.expirationMillis))
     assertFalse(second.isPaid)
-    assertEquals("Debe saldo", second.statusTag)
+    assertFalse(second.isGroupClient)
+    assertEquals("Paga fin de mes", second.statusTag)
   }
 
   @Test
@@ -629,5 +633,194 @@ class EnhancementsUnitTest {
     assertTrue(thanksMsg.contains("GRACIAS"))
     assertTrue(thanksMsg.contains("2 amigos"))
     assertFalse(thanksMsg.contains("+0 días"))
+  }
+
+  @Test
+  fun vpnSegmentsAndArchivedExclusion_workAcrossHelpers() {
+    assertEquals(
+      com.example.data.model.VpnAccount.SEGMENT_GROUP,
+      com.example.data.model.VpnAccount.normalizeSegment("Grupo"),
+    )
+    assertEquals(
+      com.example.data.model.VpnAccount.SEGMENT_GROUP,
+      com.example.data.model.VpnAccount.normalizeSegment("group"),
+    )
+    assertEquals(
+      com.example.data.model.VpnAccount.SEGMENT_INDIVIDUAL,
+      com.example.data.model.VpnAccount.normalizeSegment("individual"),
+    )
+    assertEquals(
+      com.example.data.model.VpnAccount.SEGMENT_INDIVIDUAL,
+      com.example.data.model.VpnAccount.normalizeSegment("cualquier_cosa"),
+    )
+
+    val now = Formatters.localNoonMillis(2026, 10, 15)
+    val active =
+      com.example.data.model.VpnAccount(
+        id = "a1",
+        clientName = "Activo Grupo",
+        amountToCharge = 4000.0,
+        expirationMillis = Formatters.addDaysLocalNoon(now, 10),
+        isPaid = true,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_GROUP,
+        archived = false,
+      )
+    val archived =
+      com.example.data.model.VpnAccount(
+        id = "a2",
+        clientName = "Baja Vieja",
+        amountToCharge = 4000.0,
+        expirationMillis = Formatters.addDaysLocalNoon(now, -20),
+        isPaid = false,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_GROUP,
+        archived = true,
+      )
+
+    val counts = GroupMessageHelper.computeStatusCounts(listOf(active, archived), now)
+    assertEquals(1, counts.totalCount)
+    assertEquals(1, counts.paidCount)
+    assertEquals(0, counts.expiredCount)
+
+    val msg =
+      GroupMessageHelper.buildGroupStatusListMessage(
+        accounts = listOf(active, archived),
+        settings = UserSettings(businessName = "MALVINAS PRO SERVICE"),
+        scope = GroupListScope.ALL,
+        nowMillis = now,
+      )
+    assertTrue(msg.contains("Activo Grupo"))
+    assertFalse(msg.contains("Baja Vieja"))
+  }
+
+  @Test
+  fun bulkPriceUpdatesAndRecurringExpenses_computeExpectedResults() {
+    val groupClient =
+      com.example.data.model.VpnAccount(
+        id = "g1",
+        clientName = "Grupo 1",
+        amountToCharge = 4000.0,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_GROUP,
+      )
+    val indivClient =
+      com.example.data.model.VpnAccount(
+        id = "i1",
+        clientName = "Indiv 1",
+        amountToCharge = 8000.0,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_INDIVIDUAL,
+      )
+    val archivedClient =
+      com.example.data.model.VpnAccount(
+        id = "arch1",
+        clientName = "Archivado",
+        amountToCharge = 4000.0,
+        archived = true,
+      )
+
+    val fixed =
+      com.example.ui.viewmodel.MainViewModel.computeBulkPriceUpdates(
+        targets = listOf(groupClient, archivedClient),
+        fixedAmount = 4500.0,
+        percentDelta = null,
+      ).toMap()
+    assertEquals(1, fixed.size)
+    assertEquals(4500.0, fixed["g1"]!!, 0.01)
+
+    val pct =
+      com.example.ui.viewmodel.MainViewModel.computeBulkPriceUpdates(
+        targets = listOf(groupClient, indivClient, archivedClient),
+        fixedAmount = null,
+        percentDelta = 25.0,
+      ).toMap()
+    assertEquals(2, pct.size)
+    assertEquals(5000.0, pct["g1"]!!, 0.01)
+    assertEquals(10000.0, pct["i1"]!!, 0.01)
+
+    val expense =
+      com.example.data.model.RecurringExpense(
+        id = "exp1",
+        title = "VPS Principal",
+        amount = 18000.0,
+        dueDay = 5L,
+        lastAppliedMonthKey = "2026-10",
+      )
+    assertTrue(expense.isAppliedForMonth("2026-10"))
+    assertFalse(expense.isAppliedForMonth("2026-11"))
+  }
+
+  @Test
+  fun whatsAppHelper_selectsGroupTemplateForGroupClientsAndIndividualTemplateOtherwise() {
+    val tomorrow = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 1)
+    val settings =
+      UserSettings(
+        businessName = "MALVINAS PRO SERVICE",
+        whatsappVpnTemplate = "INDIV {nombre} - {monto}",
+        whatsappClientTemplate = "GRUPO {nombre} - {monto}",
+      )
+    val individual =
+      com.example.data.model.VpnAccount(
+        clientName = "Carlos",
+        amountToCharge = 8000.0,
+        expirationMillis = tomorrow,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_INDIVIDUAL,
+      )
+    val group =
+      com.example.data.model.VpnAccount(
+        clientName = "Lucía",
+        amountToCharge = 4000.0,
+        expirationMillis = tomorrow,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_GROUP,
+      )
+
+    val indivMsg = WhatsAppHelper.buildVpnReminderMessage(individual, settings)
+    val groupMsg = WhatsAppHelper.buildVpnReminderMessage(group, settings)
+
+    assertTrue(indivMsg.startsWith("INDIV Carlos - $8.000"))
+    assertTrue(groupMsg.startsWith("GRUPO Lucía - $4.000"))
+  }
+
+  @Test
+  fun cachedReminders_serializeAndParseCleanlyForBootReschedule() {
+    val records =
+      listOf(
+        com.example.notifications.CachedReminderRecord(
+          key = "exp:vpn1",
+          alertType = com.example.notifications.VpnNotificationManager.ALERT_TYPE_EXPIRATION,
+          itemId = "vpn1",
+          triggerAtMillis = 1_765_000_000_000L,
+          expirationOrTargetMillis = 1_765_086_400_000L,
+          clientName = "Ana López",
+          clientPhone = "+5491112345678",
+          vpnUsername = "ana_01",
+          amountFormatted = "$4.000",
+          dateText = "07/12/2026",
+          whatsAppMessage = "Hola Ana\nTu cuota es $4.000\t¡Gracias!\\ok",
+          countryCode = "549",
+        ),
+        com.example.notifications.CachedReminderRecord(
+          key = "reseller:res1",
+          alertType = com.example.notifications.VpnNotificationManager.ALERT_TYPE_RESELLER,
+          itemId = "res1",
+          triggerAtMillis = 1_766_000_000_000L,
+          expirationOrTargetMillis = 1_766_086_400_000L,
+          clientName = "Lucas Rev",
+          clientPhone = "+5491188887777",
+          creditsCount = 20L,
+          amountFormatted = "$30.000",
+          dateText = "18/12/2026",
+          whatsAppMessage = "Hola Lucas",
+          countryCode = "549",
+        ),
+      )
+
+    val serialized = com.example.notifications.VpnNotificationManager.serializeCachedReminders(records)
+    val parsed = com.example.notifications.VpnNotificationManager.parseCachedReminders(serialized)
+
+    assertEquals(2, parsed.size)
+    assertEquals("exp:vpn1", parsed[0].key)
+    assertEquals("Ana López", parsed[0].clientName)
+    assertEquals("Hola Ana\nTu cuota es $4.000\t¡Gracias!\\ok", parsed[0].whatsAppMessage)
+    assertEquals("reseller:res1", parsed[1].key)
+    assertEquals(20L, parsed[1].creditsCount)
+    assertEquals(0, com.example.notifications.VpnNotificationManager.parseCachedReminders("invalid-json").size)
   }
 }

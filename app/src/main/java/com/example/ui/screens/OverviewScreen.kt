@@ -20,20 +20,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.People
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.TableChart
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -41,7 +47,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,12 +64,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.FinancialTransaction
-import com.example.data.model.ProfileType
 import com.example.data.model.TransactionType
 import com.example.ui.components.AlbicelesteRibbonStripe
 import com.example.ui.viewmodel.DashboardData
@@ -82,20 +90,31 @@ fun OverviewScreen(
   onOpenVpnTab: () -> Unit,
   onOpenResellersTab: () -> Unit,
   onOpenFinancialSummary: () -> Unit,
-  onOpenQuickCollection: () -> Unit = {},
   onOpenPaymentDetails: () -> Unit = {},
-  onExportMonthPdf: () -> Unit = {},
-  onExportMonthCsv: () -> Unit = {},
+  onOpenRecurringExpenses: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by remember { mutableStateOf(TxFilter.ALL) }
+  var searchQuery by rememberSaveable { mutableStateOf("") }
+  val focusManager = LocalFocusManager.current
 
   val filteredTransactions =
-    remember(data.transactions, selectedFilter) {
-      when (selectedFilter) {
-        TxFilter.ALL -> data.transactions
-        TxFilter.INCOME -> data.transactions.filter { it.type == TransactionType.INCOME.id }
-        TxFilter.EXPENSE -> data.transactions.filter { it.type == TransactionType.EXPENSE.id }
+    remember(data.transactions, selectedFilter, searchQuery) {
+      val byType =
+        when (selectedFilter) {
+          TxFilter.ALL -> data.transactions
+          TxFilter.INCOME -> data.transactions.filter { it.type == TransactionType.INCOME.id }
+          TxFilter.EXPENSE -> data.transactions.filter { it.type == TransactionType.EXPENSE.id }
+        }
+      val normQuery = Formatters.normalizeForSearch(searchQuery)
+      if (normQuery.isBlank()) {
+        byType
+      } else {
+        byType.filter { tx ->
+          Formatters.normalizeForSearch(tx.title).contains(normQuery) ||
+            Formatters.normalizeForSearch(tx.category).contains(normQuery) ||
+            Formatters.normalizeForSearch(tx.notes).contains(normQuery)
+        }
       }
     }
 
@@ -129,10 +148,10 @@ fun OverviewScreen(
           title = "Clientes por vencer",
           value = "${data.summary.vpnDueSoonCount}",
           subtitle =
-            if (data.summary.vpnPendingAmount > 0) {
-              "Cobrar ${Formatters.formatCurrency(data.summary.vpnPendingAmount)}"
+            if (data.summary.vpnDueSoonCount > 0) {
+              "Vencen ya: ${Formatters.formatCurrency(data.summary.vpnDueSoonAmount)}"
             } else {
-              "Todo al día"
+              "Sin vencimientos urgentes"
             },
           icon = Icons.Filled.NotificationsActive,
           accentColor =
@@ -144,6 +163,121 @@ fun OverviewScreen(
           onClick = onOpenVpnTab,
           modifier = Modifier.weight(1f).testTag("summary_vpn_alert_card"),
         )
+      }
+    }
+
+    if (data.summary.vpnIndividualCount + data.summary.vpnGroupCount > 0) {
+      item(key = "segment_projection_card") {
+        val totalProjected =
+          data.summary.vpnIndividualMonthlyProjection + data.summary.vpnGroupMonthlyProjection
+        Card(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clickable(onClick = onOpenVpnTab)
+              .testTag("overview_segment_projection_card"),
+          shape = MaterialTheme.shapes.medium,
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Proyección mensual de clientes",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text = Formatters.formatCurrency(totalProjected),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+              ) {
+                Column(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Person,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                      text = "Individual (${data.summary.vpnIndividualCount})",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      maxLines = 1,
+                    )
+                  }
+                  Text(
+                    text = Formatters.formatCurrency(data.summary.vpnIndividualMonthlyProjection),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+              ) {
+                Column(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Filled.Groups,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.secondary,
+                      modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                      text = "Grupo (${data.summary.vpnGroupCount})",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSecondaryContainer,
+                      maxLines = 1,
+                    )
+                  }
+                  Text(
+                    text = Formatters.formatCurrency(data.summary.vpnGroupMonthlyProjection),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+          }
+        }
       }
     }
 
@@ -171,82 +305,83 @@ fun OverviewScreen(
       )
     }
 
+    if (data.summary.pendingRecurringExpensesCount > 0) {
+      item(key = "pending_recurring_banner") {
+        Card(
+          modifier = Modifier.fillMaxWidth().testTag("overview_pending_recurring_card"),
+          shape = MaterialTheme.shapes.medium,
+          colors =
+            CardDefaults.cardColors(
+              containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+            ),
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.35f)),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Repeat,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onErrorContainer,
+              modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "${data.summary.pendingRecurringExpensesCount} gasto(s) fijo(s) sin cargar",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+              )
+              Text(
+                text =
+                  "Total: ${Formatters.formatCurrency(data.summary.pendingRecurringExpensesAmount)} en ${Formatters.formatMonthTitle(data.selectedMonthKey)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+              )
+            }
+            Button(
+              onClick = onOpenRecurringExpenses,
+              modifier = Modifier.testTag("overview_register_recurring_button"),
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = MaterialTheme.colorScheme.error,
+                  contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) {
+              Text("Registrar")
+            }
+          }
+        }
+      }
+    }
+
     item {
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (data.summary.vpnUnpaidCount > 0) {
-          FilledTonalButton(
-            onClick = onOpenQuickCollection,
-            modifier = Modifier.fillMaxWidth().testTag("overview_quick_collection_button"),
-            shape = RoundedCornerShape(12.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.RocketLaunch,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = "Cola rápida de cobranza (${data.summary.vpnUnpaidCount} pendiente(s))",
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-        }
-        FilledTonalButton(
-          onClick = onOpenPaymentDetails,
-          modifier = Modifier.fillMaxWidth().testTag("overview_payment_details_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.AccountBalance,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text =
-              if (data.settings.paymentAlias.isNotBlank()) {
-                "Datos de cobro · Alias: ${data.settings.paymentAlias}"
-              } else if (data.settings.hasPaymentInfo) {
-                "Datos de cobro listos para enviar"
-              } else {
-                "Configurar datos de cobro (Alias / CBU / MP)"
-              },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            fontWeight = FontWeight.Medium,
-          )
-        }
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          OutlinedButton(
-            onClick = onExportMonthPdf,
-            modifier = Modifier.weight(1f).testTag("overview_export_pdf_button"),
-            shape = RoundedCornerShape(12.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.PictureAsPdf,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Balance PDF", maxLines = 1)
-          }
-          OutlinedButton(
-            onClick = onExportMonthCsv,
-            modifier = Modifier.weight(1f).testTag("overview_export_csv_button"),
-            shape = RoundedCornerShape(12.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.TableChart,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Excel (CSV)", maxLines = 1)
-          }
-        }
+      FilledTonalButton(
+        onClick = onOpenPaymentDetails,
+        modifier = Modifier.fillMaxWidth().testTag("overview_payment_details_button"),
+        shape = RoundedCornerShape(12.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.AccountBalance,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text =
+            if (data.settings.paymentAlias.isNotBlank()) {
+              "Datos de cobro · Alias: ${data.settings.paymentAlias}"
+            } else if (data.settings.hasPaymentInfo) {
+              "Datos de cobro listos para enviar"
+            } else {
+              "Configurar datos de cobro (Alias / CBU / MP)"
+            },
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          fontWeight = FontWeight.Medium,
+        )
       }
     }
 
@@ -269,6 +404,36 @@ fun OverviewScreen(
     }
 
     item {
+      OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { if (it.length <= 80) searchQuery = it },
+        modifier = Modifier.fillMaxWidth().testTag("overview_search_input"),
+        placeholder = { Text("Buscar movimiento por concepto o categoría...") },
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = "Buscar movimiento",
+            tint = MaterialTheme.colorScheme.primary,
+          )
+        },
+        trailingIcon = {
+          if (searchQuery.isNotEmpty()) {
+            IconButton(
+              onClick = { searchQuery = "" },
+              modifier = Modifier.testTag("overview_search_clear_button"),
+            ) {
+              Icon(Icons.Filled.Close, contentDescription = "Limpiar búsqueda")
+            }
+          }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(14.dp),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+      )
+    }
+
+    item {
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TxFilter.entries.forEach { filter ->
           FilterChip(
@@ -283,9 +448,12 @@ fun OverviewScreen(
     if (filteredTransactions.isEmpty()) {
       item(key = "empty_ledger", contentType = "empty") {
         EmptyLedgerCard(
-          title = "Sin movimientos en ${Formatters.formatMonthTitle(data.selectedMonthKey)}",
+          title =
+            if (searchQuery.isNotBlank()) "Sin resultados para \"$searchQuery\""
+            else "Sin movimientos en ${Formatters.formatMonthTitle(data.selectedMonthKey)}",
           subtitle =
-            "Tocá el botón + Movimiento para anotar tus ingresos o gastos en ${data.activeProfile.label}.",
+            if (searchQuery.isNotBlank()) "Probá con otro concepto o limpiá la búsqueda."
+            else "Tocá el botón + Movimiento para anotar tus ingresos o gastos del mes.",
         )
       }
     } else {
@@ -309,13 +477,7 @@ private fun NetBalanceHeroCard(
   data: DashboardData,
   onOpenFinancialSummary: () -> Unit,
 ) {
-  val isPremium = data.activeProfile == ProfileType.PREMIUM
-  val gradientStart =
-    if (isPremium) {
-      MaterialTheme.colorScheme.secondaryContainer
-    } else {
-      MaterialTheme.colorScheme.primaryContainer
-    }
+  val gradientStart = MaterialTheme.colorScheme.secondaryContainer
   val gradientEnd = MaterialTheme.colorScheme.surface
   val incomeColor = MaterialTheme.colorScheme.tertiary
   val expenseColor = MaterialTheme.colorScheme.error
@@ -342,7 +504,7 @@ private fun NetBalanceHeroCard(
         ) {
           Column {
             Text(
-              text = "Balance neto · ${data.activeProfile.shortLabel}",
+              text = "Balance neto del mes",
               style = MaterialTheme.typography.labelLarge,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -366,12 +528,7 @@ private fun NetBalanceHeroCard(
               Icon(
                 imageVector = Icons.Filled.AccountBalanceWallet,
                 contentDescription = null,
-                tint =
-                  if (isPremium) {
-                    MaterialTheme.colorScheme.secondary
-                  } else {
-                    MaterialTheme.colorScheme.primary
-                  },
+                tint = MaterialTheme.colorScheme.secondary,
               )
             }
           }

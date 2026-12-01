@@ -41,6 +41,7 @@ object GroupMessageHelper {
     var pending = 0
     var expired = 0
     accounts.forEach { vpn ->
+      if (vpn.archived) return@forEach
       val daysLeft = Formatters.daysUntilLocalDayFromStart(vpn.expirationMillis, startOfToday)
       when {
         vpn.isPaid && daysLeft > 1 -> paid++
@@ -56,14 +57,15 @@ object GroupMessageHelper {
   }
 
   /**
-   * Detects the most frequent positive fee across [accounts] (e.g. $4.000),
+   * Detects the most frequent positive fee across active [accounts] (e.g. $4.000),
    * falling back to [fallback] when no amounts are recorded yet.
    */
   fun detectDefaultGroupFee(
     accounts: List<VpnAccount>,
     fallback: Double = DEFAULT_GROUP_FEE,
   ): Double {
-    val positiveAmounts = accounts.map { it.amountToCharge }.filter { it > 0.0 }
+    val positiveAmounts =
+      accounts.asSequence().filter { !it.archived }.map { it.amountToCharge }.filter { it > 0.0 }.toList()
     if (positiveAmounts.isEmpty()) return fallback
     return positiveAmounts
       .groupingBy { Math.round(it * 100.0) }
@@ -96,6 +98,7 @@ object GroupMessageHelper {
     val expiredList = mutableListOf<Pair<VpnAccount, Int>>()
 
     accounts.forEach { vpn ->
+      if (vpn.archived) return@forEach
       val daysLeft = Formatters.daysUntilLocalDayFromStart(vpn.expirationMillis, startOfToday)
       when {
         vpn.isPaid && daysLeft > 1 -> paidList.add(vpn to daysLeft)

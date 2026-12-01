@@ -80,16 +80,17 @@ fun QuickCollectionDialog(
 
   val queue =
     remember(vpnAccounts, scope) {
+      val activeAccounts = vpnAccounts.filter { !it.archived }
       val base =
         when (scope) {
           QueueScope.URGENT ->
-            vpnAccounts.filter { vpn ->
+            activeAccounts.filter { vpn ->
               !vpn.isPaid &&
                 (Formatters.daysUntilLocalDay(vpn.expirationMillis) <= 1 ||
                   (vpn.paymentPromiseMillis > 0L &&
                     Formatters.daysUntilLocalDay(vpn.paymentPromiseMillis) <= 0))
             }
-          QueueScope.ALL_UNPAID -> vpnAccounts.filter { !it.isPaid }
+          QueueScope.ALL_UNPAID -> activeAccounts.filter { !it.isPaid }
         }
       base.sortedBy { vpn ->
         if (vpn.paymentPromiseMillis > 0L && Formatters.daysUntilLocalDay(vpn.paymentPromiseMillis) <= 0) {

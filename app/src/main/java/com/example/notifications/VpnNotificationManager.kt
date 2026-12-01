@@ -14,24 +14,45 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.data.model.Reseller
 import com.example.data.model.UserSettings
 import com.example.data.model.VpnAccount
 import com.example.util.Formatters
 import com.example.util.WhatsAppHelper
 import java.util.Calendar
 
+internal data class CachedReminderRecord(
+  val key: String,
+  val alertType: String,
+  val itemId: String,
+  val triggerAtMillis: Long,
+  val expirationOrTargetMillis: Long,
+  val clientName: String,
+  val clientPhone: String,
+  val vpnUsername: String = "",
+  val creditsCount: Long = 0L,
+  val amountFormatted: String = "",
+  val dateText: String = "",
+  val promiseNote: String = "",
+  val whatsAppMessage: String = "",
+  val countryCode: String = "",
+)
+
 object VpnNotificationManager {
   const val CHANNEL_ID = "vpn_expiration_alerts"
   const val PROMISE_CHANNEL_ID = "vpn_payment_promises"
+  const val RESELLER_CHANNEL_ID = "reseller_expiration_alerts"
   const val ADMIN_PIN_CHANNEL_ID = "admin_pin_verification"
 
   const val ACTION_VPN_EXPIRATION = "com.example.ACTION_VPN_EXPIRATION"
   const val ACTION_PAYMENT_PROMISE = "com.example.ACTION_PAYMENT_PROMISE"
+  const val ACTION_RESELLER_EXPIRATION = "com.example.ACTION_RESELLER_EXPIRATION"
 
   const val EXTRA_VPN_ID = "extra_vpn_id"
   const val EXTRA_ALERT_TYPE = "extra_alert_type"
   const val ALERT_TYPE_EXPIRATION = "expiration"
   const val ALERT_TYPE_PROMISE = "promise"
+  const val ALERT_TYPE_RESELLER = "reseller"
 
   const val EXTRA_CLIENT_NAME = "extra_client_name"
   const val EXTRA_CLIENT_PHONE = "extra_client_phone"
@@ -41,10 +62,12 @@ object VpnNotificationManager {
   const val EXTRA_PROMISE_DATE = "extra_promise_date"
   const val EXTRA_PROMISE_MILLIS = "extra_promise_millis"
   const val EXTRA_PROMISE_NOTE = "extra_promise_note"
+  const val EXTRA_CREDITS_COUNT = "extra_credits_count"
   const val EXTRA_WHATSAPP_MESSAGE = "extra_whatsapp_message"
   const val EXTRA_COUNTRY_CODE = "extra_country_code"
 
   private const val PREFS_NAME = "vpn_reminder_prefs"
+  private const val KEY_CACHED_ALARMS_JSON = "cached_alarms_json_v1"
 
   fun ensureChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -72,6 +95,18 @@ object VpnNotificationManager {
             enableVibration(true)
           }
         manager.createNotificationChannel(promiseChannel)
+      }
+      if (manager.getNotificationChannel(RESELLER_CHANNEL_ID) == null) {
+        val resellerChannel =
+          NotificationChannel(
+            RESELLER_CHANNEL_ID,
+            "Vencimientos de revendedores",
+            NotificationManager.IMPORTANCE_HIGH,
+          ).apply {
+            description = "Recordatorios 1 día antes del ciclo de 30 días de tus revendedores"
+            enableVibration(true)
+          }
+        manager.createNotificationChannel(resellerChannel)
       }
       if (manager.getNotificationChannel(ADMIN_PIN_CHANNEL_ID) == null) {
         val pinChannel =
@@ -103,29 +138,256 @@ object VpnNotificationManager {
     settings: UserSettings = UserSettings(),
   ) {
     ensureChannel(context)
+    val cachedMap = loadCachedReminders(context).toMutableMap()
+    val validVpnIds = accounts.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }.toSet()
+
+    // Cancel stale cached client/promise alarms that were deleted remotely
+    val staleKeys =
+      cachedMap.keys.filter { key ->
+        (key.startsWith("exp:") && key.removePrefix("exp:") !in validVpnIds) ||
+          (key.startsWith("promise:") && key.removePrefix("promise:") !in validVpnIds)
+      }
+    staleKeys.forEach { key ->
+      val itemId = key.substringAfter(':')
+      if (key.startsWith("exp:")) {
+        cancelReminder(context, itemId, updateCache = false)
+      } else {
+        cancelPaymentPromiseReminder(context, itemId, updateCache = false)
+      }
+      cachedMap.remove(key)
+    }
+
     accounts.forEach { account ->
       if (account.id.isBlank()) return@forEach
 
-      if (account.notifyOneDayBefore && !account.isPaid) {
-        scheduleOneDayBefore(context, account, settings)
+      if (!account.archived && account.notifyOneDayBefore && !account.isPaid) {
+        val scheduled = scheduleOneDayBeforeInternal(context, account, settings)
+        if (scheduled != null) {
+          cachedMap[scheduled.key] = scheduled
+        } else {
+          cachedMap.remove("exp:${account.id}")
+        }
       } else {
-        cancelReminder(context, account.id)
+        cancelReminder(context, account.id, updateCache = false)
+        cachedMap.remove("exp:${account.id}")
       }
 
-      if (account.paymentPromiseMillis > 0L && !account.isPaid) {
-        schedulePaymentPromise(context, account, settings)
+      if (!account.archived && account.paymentPromiseMillis > 0L && !account.isPaid) {
+        val scheduledPromise = schedulePaymentPromiseInternal(context, account, settings)
+        if (scheduledPromise != null) {
+          cachedMap[scheduledPromise.key] = scheduledPromise
+        } else {
+          cachedMap.remove("promise:${account.id}")
+        }
       } else {
-        cancelPaymentPromiseReminder(context, account.id)
+        cancelPaymentPromiseReminder(context, account.id, updateCache = false)
+        cachedMap.remove("promise:${account.id}")
       }
     }
+
+    saveCachedReminders(context, cachedMap.values.toList())
   }
+
+  fun syncResellerReminders(
+    context: Context,
+    resellers: List<Reseller>,
+    settings: UserSettings = UserSettings(),
+  ) {
+    ensureChannel(context)
+    val cachedMap = loadCachedReminders(context).toMutableMap()
+    val validResellerIds = resellers.mapNotNull { it.id.takeIf { id -> id.isNotBlank() } }.toSet()
+
+    val staleKeys =
+      cachedMap.keys.filter { key ->
+        key.startsWith("reseller:") && key.removePrefix("reseller:") !in validResellerIds
+      }
+    staleKeys.forEach { key ->
+      cancelResellerReminder(context, key.removePrefix("reseller:"), updateCache = false)
+      cachedMap.remove(key)
+    }
+
+    resellers.forEach { reseller ->
+      if (reseller.id.isBlank()) return@forEach
+      if (reseller.expirationMillis > 0L && reseller.creditsCount > 0L) {
+        val scheduled = scheduleResellerOneDayBeforeInternal(context, reseller, settings)
+        if (scheduled != null) {
+          cachedMap[scheduled.key] = scheduled
+        } else {
+          cachedMap.remove("reseller:${reseller.id}")
+        }
+      } else {
+        cancelResellerReminder(context, reseller.id, updateCache = false)
+        cachedMap.remove("reseller:${reseller.id}")
+      }
+    }
+
+    saveCachedReminders(context, cachedMap.values.toList())
+  }
+
+  fun rescheduleCachedReminders(context: Context, nowMillis: Long = System.currentTimeMillis()): Int {
+    ensureChannel(context)
+    val records = loadCachedReminders(context).values.toList()
+    if (records.isEmpty()) return 0
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val surviving = mutableListOf<CachedReminderRecord>()
+    var armedCount = 0
+
+    records.forEach { record ->
+      val cutoffMillis = record.expirationOrTargetMillis + 86_400_000L
+      if (record.itemId.isBlank() || cutoffMillis < nowMillis) {
+        return@forEach
+      }
+      if (record.triggerAtMillis <= nowMillis) {
+        val alreadyNotified =
+          when (record.alertType) {
+            ALERT_TYPE_PROMISE ->
+              getLastNotifiedPromiseMillis(context, record.itemId) == record.expirationOrTargetMillis
+            ALERT_TYPE_RESELLER ->
+              getLastNotifiedResellerMillis(context, record.itemId) == record.expirationOrTargetMillis
+            else -> false
+          }
+        if (alreadyNotified) {
+          return@forEach
+        }
+      }
+
+      val pendingIntent = buildPendingIntentFromRecord(context, record)
+      val effectiveTrigger =
+        if (record.triggerAtMillis <= nowMillis) nowMillis + 10_000L else record.triggerAtMillis
+      alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTrigger, pendingIntent)
+      surviving.add(record)
+      armedCount++
+    }
+
+    saveCachedReminders(context, surviving)
+    return armedCount
+  }
+
+  fun clearAllReminders(context: Context) {
+    val cached = loadCachedReminders(context).values.toList()
+    cached.forEach { record ->
+      when (record.alertType) {
+        ALERT_TYPE_PROMISE -> cancelPaymentPromiseReminder(context, record.itemId, updateCache = false)
+        ALERT_TYPE_RESELLER -> cancelResellerReminder(context, record.itemId, updateCache = false)
+        else -> cancelReminder(context, record.itemId, updateCache = false)
+      }
+    }
+    context
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .remove(KEY_CACHED_ALARMS_JSON)
+      .apply()
+  }
+
+  fun scheduleResellerOneDayBefore(
+    context: Context,
+    reseller: Reseller,
+    settings: UserSettings = UserSettings(),
+  ) {
+    val record = scheduleResellerOneDayBeforeInternal(context, reseller, settings)
+    updateSingleCachedReminder(context, "reseller:${reseller.id}", record)
+  }
+
+  private fun scheduleResellerOneDayBeforeInternal(
+    context: Context,
+    reseller: Reseller,
+    settings: UserSettings = UserSettings(),
+  ): CachedReminderRecord? {
+    if (reseller.id.isBlank() || reseller.expirationMillis <= 0L) {
+      cancelResellerReminder(context, reseller.id, updateCache = false)
+      return null
+    }
+    ensureChannel(context)
+    val now = System.currentTimeMillis()
+    val oneDayAfterExpiration = reseller.expirationMillis + 86_400_000L
+    if (oneDayAfterExpiration < now) {
+      cancelResellerReminder(context, reseller.id, updateCache = false)
+      return null
+    }
+
+    val triggerAtMillis =
+      computeOneDayBeforeTriggerMillis(
+        expirationMillis = reseller.expirationMillis,
+        reminderHour = settings.reminderHour.toInt(),
+      )
+    if (triggerAtMillis <= now) {
+      val lastNotified = getLastNotifiedResellerMillis(context, reseller.id)
+      if (lastNotified == reseller.expirationMillis) {
+        return null
+      }
+    }
+
+    val record =
+      CachedReminderRecord(
+        key = "reseller:${reseller.id}",
+        alertType = ALERT_TYPE_RESELLER,
+        itemId = reseller.id,
+        triggerAtMillis = triggerAtMillis,
+        expirationOrTargetMillis = reseller.expirationMillis,
+        clientName = reseller.name,
+        clientPhone = reseller.phone,
+        creditsCount = reseller.creditsCount,
+        amountFormatted = Formatters.formatCurrency(reseller.computedTotal),
+        dateText = Formatters.formatDate(reseller.expirationMillis),
+        whatsAppMessage = WhatsAppHelper.buildResellerSummaryMessage(reseller, settings),
+        countryCode = settings.defaultCountryCode,
+      )
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pendingIntent = buildPendingIntentFromRecord(context, record)
+    val effectiveTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
+    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTrigger, pendingIntent)
+    return record
+  }
+
+  fun cancelResellerReminder(context: Context, resellerId: String, updateCache: Boolean = true) {
+    if (resellerId.isBlank()) return
+    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val intent =
+      Intent(context, VpnReminderReceiver::class.java).apply {
+        action = ACTION_RESELLER_EXPIRATION
+      }
+    val pendingIntent =
+      PendingIntent.getBroadcast(
+        context,
+        resellerRequestCode(resellerId),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    alarmManager.cancel(pendingIntent)
+    if (updateCache) {
+      updateSingleCachedReminder(context, "reseller:$resellerId", null)
+    }
+  }
+
+  fun markResellerNotified(context: Context, resellerId: String, expirationMillis: Long) {
+    if (resellerId.isBlank() || expirationMillis <= 0L) return
+    context
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putLong("reseller_$resellerId", expirationMillis)
+      .apply()
+  }
+
+  private fun getLastNotifiedResellerMillis(context: Context, resellerId: String): Long =
+    context
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .getLong("reseller_$resellerId", 0L)
 
   fun scheduleOneDayBefore(
     context: Context,
     account: VpnAccount,
     settings: UserSettings = UserSettings(),
   ) {
-    if (account.id.isBlank()) return
+    val record = scheduleOneDayBeforeInternal(context, account, settings)
+    updateSingleCachedReminder(context, "exp:${account.id}", record)
+  }
+
+  private fun scheduleOneDayBeforeInternal(
+    context: Context,
+    account: VpnAccount,
+    settings: UserSettings = UserSettings(),
+  ): CachedReminderRecord? {
+    if (account.id.isBlank()) return null
     ensureChannel(context)
 
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -138,13 +400,29 @@ object VpnNotificationManager {
 
     val oneDayAfterExpiration = account.expirationMillis + 86_400_000L
     if (oneDayAfterExpiration < now) {
-      cancelReminder(context, account.id)
-      return
+      cancelReminder(context, account.id, updateCache = false)
+      return null
     }
 
-    val pendingIntent = buildExpirationPendingIntent(context, account, settings)
+    val record =
+      CachedReminderRecord(
+        key = "exp:${account.id}",
+        alertType = ALERT_TYPE_EXPIRATION,
+        itemId = account.id,
+        triggerAtMillis = triggerAtMillis,
+        expirationOrTargetMillis = account.expirationMillis,
+        clientName = account.clientName,
+        clientPhone = account.clientPhone,
+        vpnUsername = account.vpnUsername,
+        amountFormatted = Formatters.formatCurrency(account.amountToCharge),
+        dateText = Formatters.formatDate(account.expirationMillis),
+        whatsAppMessage = WhatsAppHelper.buildVpnReminderMessage(account, settings),
+        countryCode = settings.defaultCountryCode,
+      )
+    val pendingIntent = buildPendingIntentFromRecord(context, record)
     val effectiveTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTrigger, pendingIntent)
+    return record
   }
 
   fun schedulePaymentPromise(
@@ -152,17 +430,26 @@ object VpnNotificationManager {
     account: VpnAccount,
     settings: UserSettings = UserSettings(),
   ) {
+    val record = schedulePaymentPromiseInternal(context, account, settings)
+    updateSingleCachedReminder(context, "promise:${account.id}", record)
+  }
+
+  private fun schedulePaymentPromiseInternal(
+    context: Context,
+    account: VpnAccount,
+    settings: UserSettings = UserSettings(),
+  ): CachedReminderRecord? {
     if (account.id.isBlank() || account.paymentPromiseMillis <= 0L || account.isPaid) {
-      cancelPaymentPromiseReminder(context, account.id)
-      return
+      cancelPaymentPromiseReminder(context, account.id, updateCache = false)
+      return null
     }
     ensureChannel(context)
 
     val now = System.currentTimeMillis()
     val daysUntilPromise = Formatters.daysUntilLocalDay(account.paymentPromiseMillis, now)
     if (daysUntilPromise < -1) {
-      cancelPaymentPromiseReminder(context, account.id)
-      return
+      cancelPaymentPromiseReminder(context, account.id, updateCache = false)
+      return null
     }
 
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -175,16 +462,33 @@ object VpnNotificationManager {
     if (triggerAtMillis <= now) {
       val lastNotifiedPromise = getLastNotifiedPromiseMillis(context, account.id)
       if (lastNotifiedPromise == account.paymentPromiseMillis) {
-        return
+        return null
       }
     }
 
-    val pendingIntent = buildPromisePendingIntent(context, account, settings)
+    val record =
+      CachedReminderRecord(
+        key = "promise:${account.id}",
+        alertType = ALERT_TYPE_PROMISE,
+        itemId = account.id,
+        triggerAtMillis = triggerAtMillis,
+        expirationOrTargetMillis = account.paymentPromiseMillis,
+        clientName = account.clientName,
+        clientPhone = account.clientPhone,
+        vpnUsername = account.vpnUsername,
+        amountFormatted = Formatters.formatCurrency(account.amountToCharge),
+        dateText = Formatters.formatDate(account.paymentPromiseMillis),
+        promiseNote = account.paymentPromiseNote,
+        whatsAppMessage = WhatsAppHelper.buildVpnReminderMessage(account, settings),
+        countryCode = settings.defaultCountryCode,
+      )
+    val pendingIntent = buildPendingIntentFromRecord(context, record)
     val effectiveTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, effectiveTrigger, pendingIntent)
+    return record
   }
 
-  fun cancelReminder(context: Context, vpnId: String) {
+  fun cancelReminder(context: Context, vpnId: String, updateCache: Boolean = true) {
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val intent =
       Intent(context, VpnReminderReceiver::class.java).apply {
@@ -198,9 +502,12 @@ object VpnNotificationManager {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
     alarmManager.cancel(pendingIntent)
+    if (updateCache && vpnId.isNotBlank()) {
+      updateSingleCachedReminder(context, "exp:$vpnId", null)
+    }
   }
 
-  fun cancelPaymentPromiseReminder(context: Context, vpnId: String) {
+  fun cancelPaymentPromiseReminder(context: Context, vpnId: String, updateCache: Boolean = true) {
     if (vpnId.isBlank()) return
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val intent =
@@ -215,6 +522,9 @@ object VpnNotificationManager {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
     alarmManager.cancel(pendingIntent)
+    if (updateCache) {
+      updateSingleCachedReminder(context, "promise:$vpnId", null)
+    }
   }
 
   fun markPromiseNotified(context: Context, vpnId: String, promiseMillis: Long) {
@@ -353,6 +663,66 @@ object VpnNotificationManager {
     NotificationManagerCompat.from(context).notify(notificationId, builder.build())
   }
 
+  fun showResellerNotification(
+    context: Context,
+    notificationId: Int,
+    resellerName: String,
+    resellerPhone: String,
+    creditsCount: Long,
+    amountFormatted: String,
+    expirationDate: String,
+    whatsAppMessage: String,
+    defaultCountryCode: String = "",
+  ) {
+    ensureChannel(context)
+    if (!hasNotificationPermission(context)) return
+
+    val tapIntent =
+      Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      }
+    val contentPendingIntent =
+      PendingIntent.getActivity(
+        context,
+        notificationId,
+        tapIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+    val whatsAppIntent =
+      WhatsAppHelper.buildWhatsAppIntent(resellerPhone, whatsAppMessage, defaultCountryCode)
+    val whatsAppPendingIntent =
+      PendingIntent.getActivity(
+        context,
+        notificationId + 300_000,
+        whatsAppIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+    val builder =
+      NotificationCompat.Builder(context, RESELLER_CHANNEL_ID)
+        .setSmallIcon(R.mipmap.ic_launcher)
+        .setContentTitle("Revendedor vence mañana: $resellerName")
+        .setContentText("$creditsCount créditos · Cobrar $amountFormatted ($expirationDate)")
+        .setStyle(
+          NotificationCompat.BigTextStyle()
+            .bigText(
+              "El ciclo de 30 días de $resellerName ($creditsCount créditos) vence el $expirationDate. " +
+                "Total a cobrar: $amountFormatted. Tocá 'Avisar por WhatsApp' para enviarle el resumen."
+            )
+        )
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(contentPendingIntent)
+        .addAction(
+          android.R.drawable.ic_menu_send,
+          "Avisar por WhatsApp",
+          whatsAppPendingIntent,
+        )
+
+    NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+  }
+
   fun showAdminPinNotification(
     context: Context,
     challengeId: String,
@@ -430,69 +800,193 @@ object VpnNotificationManager {
     )
   }
 
-  private fun buildExpirationPendingIntent(
+  private fun buildPendingIntentFromRecord(
     context: Context,
-    account: VpnAccount,
-    settings: UserSettings,
+    record: CachedReminderRecord,
   ): PendingIntent {
-    val dateText = Formatters.formatDate(account.expirationMillis)
-    val amountText = Formatters.formatCurrency(account.amountToCharge)
-    val whatsAppMsg = WhatsAppHelper.buildVpnReminderMessage(account, settings)
-
-    val intent =
-      Intent(context, VpnReminderReceiver::class.java).apply {
-        action = ACTION_VPN_EXPIRATION
-        putExtra(EXTRA_ALERT_TYPE, ALERT_TYPE_EXPIRATION)
-        putExtra(EXTRA_VPN_ID, account.id)
-        putExtra(EXTRA_CLIENT_NAME, account.clientName)
-        putExtra(EXTRA_CLIENT_PHONE, account.clientPhone)
-        putExtra(EXTRA_VPN_USERNAME, account.vpnUsername)
-        putExtra(EXTRA_AMOUNT_FORMATTED, amountText)
-        putExtra(EXTRA_EXPIRATION_DATE, dateText)
-        putExtra(EXTRA_WHATSAPP_MESSAGE, whatsAppMsg)
-        putExtra(EXTRA_COUNTRY_CODE, settings.defaultCountryCode)
+    val actionName: String
+    val requestCode: Int
+    val intent = Intent(context, VpnReminderReceiver::class.java)
+    when (record.alertType) {
+      ALERT_TYPE_PROMISE -> {
+        actionName = ACTION_PAYMENT_PROMISE
+        requestCode = promiseRequestCode(record.itemId)
+        intent.putExtra(EXTRA_PROMISE_DATE, record.dateText)
+        intent.putExtra(EXTRA_PROMISE_MILLIS, record.expirationOrTargetMillis)
+        intent.putExtra(EXTRA_PROMISE_NOTE, record.promiseNote)
       }
+      ALERT_TYPE_RESELLER -> {
+        actionName = ACTION_RESELLER_EXPIRATION
+        requestCode = resellerRequestCode(record.itemId)
+        intent.putExtra(EXTRA_CREDITS_COUNT, record.creditsCount)
+        intent.putExtra(EXTRA_EXPIRATION_DATE, record.dateText)
+        intent.putExtra(EXTRA_PROMISE_MILLIS, record.expirationOrTargetMillis)
+      }
+      else -> {
+        actionName = ACTION_VPN_EXPIRATION
+        requestCode = record.itemId.hashCode()
+        intent.putExtra(EXTRA_EXPIRATION_DATE, record.dateText)
+      }
+    }
+    intent.apply {
+      action = actionName
+      putExtra(EXTRA_ALERT_TYPE, record.alertType)
+      putExtra(EXTRA_VPN_ID, record.itemId)
+      putExtra(EXTRA_CLIENT_NAME, record.clientName)
+      putExtra(EXTRA_CLIENT_PHONE, record.clientPhone)
+      putExtra(EXTRA_VPN_USERNAME, record.vpnUsername)
+      putExtra(EXTRA_AMOUNT_FORMATTED, record.amountFormatted)
+      putExtra(EXTRA_WHATSAPP_MESSAGE, record.whatsAppMessage)
+      putExtra(EXTRA_COUNTRY_CODE, record.countryCode)
+    }
     return PendingIntent.getBroadcast(
       context,
-      account.id.hashCode(),
+      requestCode,
       intent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
   }
 
-  private fun buildPromisePendingIntent(
+  private fun updateSingleCachedReminder(
     context: Context,
-    account: VpnAccount,
-    settings: UserSettings,
-  ): PendingIntent {
-    val promiseDateText = Formatters.formatDate(account.paymentPromiseMillis)
-    val amountText = Formatters.formatCurrency(account.amountToCharge)
-    val whatsAppMsg = WhatsAppHelper.buildVpnReminderMessage(account, settings)
+    key: String,
+    record: CachedReminderRecord?,
+  ) {
+    val map = loadCachedReminders(context).toMutableMap()
+    if (record == null) {
+      map.remove(key)
+    } else {
+      map[key] = record
+    }
+    saveCachedReminders(context, map.values.toList())
+  }
 
-    val intent =
-      Intent(context, VpnReminderReceiver::class.java).apply {
-        action = ACTION_PAYMENT_PROMISE
-        putExtra(EXTRA_ALERT_TYPE, ALERT_TYPE_PROMISE)
-        putExtra(EXTRA_VPN_ID, account.id)
-        putExtra(EXTRA_CLIENT_NAME, account.clientName)
-        putExtra(EXTRA_CLIENT_PHONE, account.clientPhone)
-        putExtra(EXTRA_VPN_USERNAME, account.vpnUsername)
-        putExtra(EXTRA_AMOUNT_FORMATTED, amountText)
-        putExtra(EXTRA_PROMISE_DATE, promiseDateText)
-        putExtra(EXTRA_PROMISE_MILLIS, account.paymentPromiseMillis)
-        putExtra(EXTRA_PROMISE_NOTE, account.paymentPromiseNote)
-        putExtra(EXTRA_WHATSAPP_MESSAGE, whatsAppMsg)
-        putExtra(EXTRA_COUNTRY_CODE, settings.defaultCountryCode)
+  private fun loadCachedReminders(context: Context): Map<String, CachedReminderRecord> {
+    val raw =
+      context
+        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        .getString(KEY_CACHED_ALARMS_JSON, null)
+        ?: return emptyMap()
+    return parseCachedReminders(raw).associateBy { it.key }
+  }
+
+  private fun saveCachedReminders(context: Context, records: List<CachedReminderRecord>) {
+    val json = serializeCachedReminders(records)
+    context
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putString(KEY_CACHED_ALARMS_JSON, json)
+      .apply()
+  }
+
+  private const val CACHE_FORMAT_HEADER = "v1"
+
+  internal fun serializeCachedReminders(records: List<CachedReminderRecord>): String {
+    if (records.isEmpty()) return ""
+    return buildString {
+      append(CACHE_FORMAT_HEADER)
+      records.forEach { rec ->
+        append('\n')
+        append(escapeCacheField(rec.key)).append('\t')
+        append(escapeCacheField(rec.alertType)).append('\t')
+        append(escapeCacheField(rec.itemId)).append('\t')
+        append(rec.triggerAtMillis).append('\t')
+        append(rec.expirationOrTargetMillis).append('\t')
+        append(escapeCacheField(rec.clientName)).append('\t')
+        append(escapeCacheField(rec.clientPhone)).append('\t')
+        append(escapeCacheField(rec.vpnUsername)).append('\t')
+        append(rec.creditsCount).append('\t')
+        append(escapeCacheField(rec.amountFormatted)).append('\t')
+        append(escapeCacheField(rec.dateText)).append('\t')
+        append(escapeCacheField(rec.promiseNote)).append('\t')
+        append(escapeCacheField(rec.whatsAppMessage)).append('\t')
+        append(escapeCacheField(rec.countryCode))
       }
-    return PendingIntent.getBroadcast(
-      context,
-      promiseRequestCode(account.id),
-      intent,
-      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-    )
+    }
+  }
+
+  internal fun parseCachedReminders(rawData: String): List<CachedReminderRecord> {
+    if (rawData.isBlank()) return emptyList()
+    val lines = rawData.split('\n')
+    if (lines.firstOrNull() != CACHE_FORMAT_HEADER) return emptyList()
+    return buildList {
+      for (idx in 1 until lines.size) {
+        val line = lines[idx]
+        if (line.isBlank()) continue
+        val parts = line.split('\t')
+        if (parts.size < 14) continue
+        val key = unescapeCacheField(parts[0])
+        val itemId = unescapeCacheField(parts[2])
+        if (key.isBlank() || itemId.isBlank()) continue
+        val triggerAtMillis = parts[3].toLongOrNull() ?: continue
+        val expirationOrTargetMillis = parts[4].toLongOrNull() ?: continue
+        val creditsCount = parts[8].toLongOrNull() ?: 0L
+        add(
+          CachedReminderRecord(
+            key = key,
+            alertType = unescapeCacheField(parts[1]).ifBlank { ALERT_TYPE_EXPIRATION },
+            itemId = itemId,
+            triggerAtMillis = triggerAtMillis,
+            expirationOrTargetMillis = expirationOrTargetMillis,
+            clientName = unescapeCacheField(parts[5]).ifBlank { "Cliente" },
+            clientPhone = unescapeCacheField(parts[6]),
+            vpnUsername = unescapeCacheField(parts[7]),
+            creditsCount = creditsCount,
+            amountFormatted = unescapeCacheField(parts[9]),
+            dateText = unescapeCacheField(parts[10]),
+            promiseNote = unescapeCacheField(parts[11]),
+            whatsAppMessage = unescapeCacheField(parts[12]),
+            countryCode = unescapeCacheField(parts[13]),
+          )
+        )
+      }
+    }
+  }
+
+  private fun escapeCacheField(value: String): String {
+    if (value.isEmpty()) return ""
+    val sb = StringBuilder(value.length)
+    value.forEach { ch ->
+      when (ch) {
+        '\\' -> sb.append("\\\\")
+        '\t' -> sb.append("\\t")
+        '\n' -> sb.append("\\n")
+        '\r' -> sb.append("\\r")
+        else -> sb.append(ch)
+      }
+    }
+    return sb.toString()
+  }
+
+  private fun unescapeCacheField(value: String): String {
+    if (value.isEmpty() || !value.contains('\\')) return value
+    val sb = StringBuilder(value.length)
+    var i = 0
+    while (i < value.length) {
+      val ch = value[i]
+      if (ch == '\\' && i + 1 < value.length) {
+        when (value[i + 1]) {
+          '\\' -> sb.append('\\')
+          't' -> sb.append('\t')
+          'n' -> sb.append('\n')
+          'r' -> sb.append('\r')
+          else -> {
+            sb.append('\\')
+            sb.append(value[i + 1])
+          }
+        }
+        i += 2
+      } else {
+        sb.append(ch)
+        i++
+      }
+    }
+    return sb.toString()
   }
 
   internal fun promiseRequestCode(vpnId: String): Int = ("promise:$vpnId").hashCode()
+
+  internal fun resellerRequestCode(resellerId: String): Int = ("reseller:$resellerId").hashCode()
 
   internal fun computeOneDayBeforeTriggerMillis(
     expirationMillis: Long,

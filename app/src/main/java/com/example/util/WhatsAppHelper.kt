@@ -66,7 +66,12 @@ object WhatsAppHelper {
         else -> "Servicio contratado"
       }
     val businessName = settings.businessName.ifBlank { UserSettings.DEFAULT_BUSINESS_NAME }
-    val template = settings.whatsappVpnTemplate.ifBlank { UserSettings.DEFAULT_VPN_TEMPLATE }
+    val template =
+      if (vpn.isGroupClient) {
+        settings.whatsappClientTemplate.ifBlank { UserSettings.DEFAULT_CLIENT_TEMPLATE }
+      } else {
+        settings.whatsappVpnTemplate.ifBlank { UserSettings.DEFAULT_VPN_TEMPLATE }
+      }
     val paymentBlock = buildPaymentDetailsBlock(settings)
     return renderTemplate(
       template = template,

@@ -5,7 +5,7 @@ import com.example.R
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
 import com.example.data.model.FinancialTransaction
-import com.example.data.model.RemoteAppConfig
+import com.example.data.model.RecurringExpense
 import com.example.data.model.Reseller
 import com.example.data.model.ServicePlan
 import com.example.data.model.ProfileType
@@ -14,6 +14,7 @@ import com.example.data.model.UserSettings
 import com.example.data.model.VpnAccount
 import com.example.util.ClientCsvImportSummary
 import com.example.util.CloudBackupPayload
+import com.example.util.Formatters
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -169,6 +170,8 @@ class MalvinasRepository(
       mapOf(
         "userId" to uid,
         "profileType" to vpn.profileType,
+        "clientSegment" to VpnAccount.normalizeSegment(vpn.clientSegment),
+        "archived" to vpn.archived,
         "clientName" to vpn.clientName.trim(),
         "clientPhone" to vpn.clientPhone.trim(),
         "vpnUsername" to vpn.vpnUsername.trim(),
@@ -203,6 +206,8 @@ class MalvinasRepository(
     val updates =
       mapOf(
         "profileType" to vpn.profileType,
+        "clientSegment" to VpnAccount.normalizeSegment(vpn.clientSegment),
+        "archived" to vpn.archived,
         "clientName" to vpn.clientName.trim().take(80),
         "clientPhone" to vpn.clientPhone.trim().take(30),
         "vpnUsername" to vpn.vpnUsername.trim().take(60),
@@ -340,6 +345,155 @@ class MalvinasRepository(
     }
   }
 
+  suspend fun setVpnArchived(vpnId: String, archived: Boolean): Result<Unit> {
+    val uid = requireUserId()
+    require(vpnId.isNotBlank()) { "El ID del cliente es requerido." }
+    val docRef = db.collection("users").document(uid).collection("vpnAccounts").document(vpnId)
+    val updates =
+      buildMap<String, Any> {
+        put("archived", archived)
+        if (archived) {
+          put("paymentPromiseMillis", 0L)
+          put("paymentPromiseNote", "")
+        }
+        put("updatedAt", FieldValue.serverTimestamp())
+      }
+    return try {
+      docRef.update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun batchRenewVpnAccounts(
+    vpns: List<VpnAccount>,
+    newExpirationById: Map<String, Long>,
+    monthKey: String,
+    recordIncome: Boolean,
+    nowMillis: Long = System.currentTimeMillis(),
+  ): Result<Int> {
+    val uid = requireUserId()
+    val validVpns = vpns.filter { it.id.isNotBlank() && newExpirationById.containsKey(it.id) }
+    if (validVpns.isEmpty()) return Result.success(0)
+    val userRef = db.collection("users").document(uid)
+    return try {
+      validVpns.chunked(200).forEach { chunk ->
+        val batch = db.batch()
+        chunk.forEach { vpn ->
+          val nextExp = newExpirationById[vpn.id] ?: return@forEach
+          val vpnRef = userRef.collection("vpnAccounts").document(vpn.id)
+          batch.update(
+            vpnRef,
+            mapOf(
+              "expirationMillis" to nextExp.coerceAtLeast(0L),
+              "isPaid" to true,
+              "archived" to false,
+              "paymentPromiseMillis" to 0L,
+              "paymentPromiseNote" to "",
+              "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+          )
+          if (recordIncome && vpn.amountToCharge > 0.0) {
+            val txRef = userRef.collection("transactions").document()
+            batch.set(
+              txRef,
+              mapOf(
+                "userId" to uid,
+                "profileType" to vpn.profileType,
+                "type" to TransactionType.INCOME.id,
+                "title" to "Cliente: ${vpn.clientName} (@${vpn.vpnUsername})".take(100),
+                "category" to if (vpn.isGroupClient) "Grupo" else "Clientes",
+                "amount" to vpn.amountToCharge.coerceIn(0.01, 1_000_000_000.0),
+                "monthKey" to monthKey,
+                "dateMillis" to nowMillis,
+                "linkedClientId" to vpn.id,
+                "notes" to "Cobro en lote",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+              ),
+            )
+          }
+        }
+        batch.commit().await()
+      }
+      Result.success(validVpns.size)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, userRef.collection("vpnAccounts").path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun batchUpdateVpnPrices(updates: List<Pair<String, Double>>): Result<Int> {
+    val uid = requireUserId()
+    val valid = updates.filter { it.first.isNotBlank() && it.second.isFinite() && it.second >= 0.0 }
+    if (valid.isEmpty()) return Result.success(0)
+    val collectionRef = db.collection("users").document(uid).collection("vpnAccounts")
+    return try {
+      valid.chunked(400).forEach { chunk ->
+        val batch = db.batch()
+        chunk.forEach { (vpnId, newAmount) ->
+          val ref = collectionRef.document(vpnId)
+          batch.update(
+            ref,
+            mapOf(
+              "amountToCharge" to newAmount.coerceIn(0.0, 1_000_000_000.0),
+              "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+          )
+        }
+        batch.commit().await()
+      }
+      Result.success(valid.size)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, collectionRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun batchUpdateVpnSegment(
+    vpnIds: List<String>,
+    clientSegment: String,
+    updatedAmount: Double? = null,
+  ): Result<Int> {
+    val uid = requireUserId()
+    val validIds = vpnIds.filter { it.isNotBlank() }.distinct()
+    if (validIds.isEmpty()) return Result.success(0)
+    val safeSegment = VpnAccount.normalizeSegment(clientSegment)
+    val collectionRef = db.collection("users").document(uid).collection("vpnAccounts")
+    return try {
+      validIds.chunked(400).forEach { chunk ->
+        val batch = db.batch()
+        chunk.forEach { vpnId ->
+          val ref = collectionRef.document(vpnId)
+          val fields =
+            mutableMapOf<String, Any>(
+              "clientSegment" to safeSegment,
+              "updatedAt" to FieldValue.serverTimestamp(),
+            )
+          if (updatedAmount != null && updatedAmount.isFinite() && updatedAmount >= 0.0) {
+            fields["amountToCharge"] = updatedAmount.coerceIn(0.0, 1_000_000_000.0)
+          }
+          batch.update(ref, fields)
+        }
+        batch.commit().await()
+      }
+      Result.success(validIds.size)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, collectionRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
   suspend fun deleteVpnAccount(vpnId: String): Result<Unit> {
     val uid = requireUserId()
     val docRef = db.collection("users").document(uid).collection("vpnAccounts").document(vpnId)
@@ -385,6 +539,8 @@ class MalvinasRepository(
             mapOf(
               "userId" to uid,
               "profileType" to safeProfile,
+              "clientSegment" to VpnAccount.normalizeSegment(vpn.clientSegment),
+              "archived" to vpn.archived,
               "clientName" to cleanName,
               "clientPhone" to vpn.clientPhone.trim().take(30),
               "vpnUsername" to cleanUser,
@@ -678,6 +834,164 @@ class MalvinasRepository(
     }
   }
 
+  // --- Recurring Fixed Expenses (VPS, Panels, Domains, Servers) ---
+
+  fun observeRecurringExpenses(userId: String): Flow<List<RecurringExpense>> = flow {
+    val path = "users/$userId/recurringExpenses"
+    emitAll(
+      db.collection("users")
+        .document(userId)
+        .collection("recurringExpenses")
+        .snapshots()
+        .map { snapshot ->
+          snapshot
+            .toObjects(RecurringExpense::class.java, ServerTimestampBehavior.ESTIMATE)
+            .sortedWith(
+              compareByDescending<RecurringExpense> { it.active }
+                .thenBy { it.dueDay }
+                .thenBy { it.title.lowercase() }
+            )
+        }
+        .catch { error ->
+          logStreamErrorIfActive(error, OperationType.LIST, path, userId)
+          throw error
+        }
+    )
+  }
+
+  suspend fun addRecurringExpense(expense: RecurringExpense): Result<String> {
+    val uid = requireUserId()
+    val cleanTitle = expense.title.trim().take(100)
+    if (cleanTitle.isBlank()) {
+      return Result.failure(IllegalArgumentException("Ingresá un nombre para el gasto fijo."))
+    }
+    val safeAmount = expense.amount.coerceIn(0.01, 1_000_000_000.0)
+    val docRef = db.collection("users").document(uid).collection("recurringExpenses").document()
+    val payload =
+      mapOf(
+        "userId" to uid,
+        "title" to cleanTitle,
+        "category" to expense.category.trim().ifBlank { "Gastos fijos" }.take(50),
+        "amount" to safeAmount,
+        "dueDay" to expense.dueDay.coerceIn(1L, 31L),
+        "active" to expense.active,
+        "lastAppliedMonthKey" to expense.lastAppliedMonthKey.trim(),
+        "notes" to expense.notes.trim().take(300),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+    return try {
+      docRef.set(payload).await()
+      Result.success(docRef.id)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun updateRecurringExpense(expense: RecurringExpense): Result<Unit> {
+    val uid = requireUserId()
+    require(expense.id.isNotBlank()) { "El ID del gasto fijo es requerido." }
+    val cleanTitle = expense.title.trim().take(100)
+    if (cleanTitle.isBlank()) {
+      return Result.failure(IllegalArgumentException("Ingresá un nombre para el gasto fijo."))
+    }
+    val docRef =
+      db.collection("users").document(uid).collection("recurringExpenses").document(expense.id)
+    val updates =
+      mapOf(
+        "title" to cleanTitle,
+        "category" to expense.category.trim().ifBlank { "Gastos fijos" }.take(50),
+        "amount" to expense.amount.coerceIn(0.01, 1_000_000_000.0),
+        "dueDay" to expense.dueDay.coerceIn(1L, 31L),
+        "active" to expense.active,
+        "lastAppliedMonthKey" to expense.lastAppliedMonthKey.trim(),
+        "notes" to expense.notes.trim().take(300),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+    return try {
+      docRef.update(updates).await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun deleteRecurringExpense(expenseId: String): Result<Unit> {
+    val uid = requireUserId()
+    val docRef =
+      db.collection("users").document(uid).collection("recurringExpenses").document(expenseId)
+    return try {
+      docRef.delete().await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.DELETE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun applyRecurringExpensesForMonth(
+    expenses: List<RecurringExpense>,
+    monthKey: String,
+  ): Result<Int> {
+    val uid = requireUserId()
+    val pending =
+      expenses.filter {
+        it.id.isNotBlank() && it.active && it.amount > 0.0 && !it.isAppliedForMonth(monthKey)
+      }
+    if (pending.isEmpty()) return Result.success(0)
+    val userRef = db.collection("users").document(uid)
+    return try {
+      pending.chunked(200).forEach { chunk ->
+        val batch = db.batch()
+        chunk.forEach { expense ->
+          val txRef = userRef.collection("transactions").document()
+          val dateMillis = Formatters.localNoonForMonthAndDay(monthKey, expense.dueDay.toInt())
+          batch.set(
+            txRef,
+            mapOf(
+              "userId" to uid,
+              "profileType" to ProfileType.PREMIUM.id,
+              "type" to TransactionType.EXPENSE.id,
+              "title" to expense.title.trim().take(100),
+              "category" to expense.category.trim().ifBlank { "Gastos fijos" }.take(50),
+              "amount" to expense.amount.coerceIn(0.01, 1_000_000_000.0),
+              "monthKey" to monthKey,
+              "dateMillis" to dateMillis,
+              "linkedClientId" to "",
+              "notes" to
+                expense.notes.trim().ifBlank { "Gasto fijo mensual (día ${expense.dueDay})" }.take(300),
+              "createdAt" to FieldValue.serverTimestamp(),
+              "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+          )
+          val expRef = userRef.collection("recurringExpenses").document(expense.id)
+          batch.update(
+            expRef,
+            mapOf(
+              "lastAppliedMonthKey" to monthKey,
+              "updatedAt" to FieldValue.serverTimestamp(),
+            ),
+          )
+        }
+        batch.commit().await()
+      }
+      Result.success(pending.size)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, userRef.collection("recurringExpenses").path, auth)
+      Result.failure(e)
+    }
+  }
+
   // --- User Settings (WhatsApp Templates, Reminder Hour & Defaults) ---
 
   fun observeUserSettings(userId: String): Flow<UserSettings> = flow {
@@ -796,9 +1110,9 @@ class MalvinasRepository(
     val vpnAccountsCount: Int,
     val resellersCount: Int = 0,
     val servicePlansCount: Int = 0,
+    val recurringExpensesCount: Int = 0,
     val hasSettingsDoc: Boolean,
     val isFromServer: Boolean,
-    val remoteConfig: RemoteAppConfig? = null,
   ) {
     val totalRecords: Int
       get() =
@@ -806,27 +1120,8 @@ class MalvinasRepository(
           vpnAccountsCount +
           resellersCount +
           servicePlansCount +
+          recurringExpensesCount +
           if (hasSettingsDoc) 1 else 0
-  }
-
-  suspend fun fetchRemoteAppConfig(): Result<RemoteAppConfig?> {
-    requireUserId()
-    val docRef = db.collection("appConfig").document("public")
-    return try {
-      val snapshot = docRef.get(Source.SERVER).await()
-      val config =
-        if (snapshot.exists()) {
-          snapshot.toObject(RemoteAppConfig::class.java)
-        } else {
-          null
-        }
-      Result.success(config)
-    } catch (e: CancellationException) {
-      throw e
-    } catch (e: Exception) {
-      handleFirestoreError(e, OperationType.GET, docRef.path, auth)
-      Result.failure(e)
-    }
   }
 
   suspend fun syncCloudNow(userId: String): Result<CloudSyncReport> {
@@ -841,13 +1136,9 @@ class MalvinasRepository(
       val vpnSnap = userRef.collection("vpnAccounts").get(Source.SERVER).await()
       val resellersSnap = userRef.collection("resellers").get(Source.SERVER).await()
       val plansSnap = userRef.collection("servicePlans").get(Source.SERVER).await()
+      val recurringSnap = userRef.collection("recurringExpenses").get(Source.SERVER).await()
       val settingsSnap =
         userRef.collection("settings").document(UserSettings.PREFERENCES_DOC_ID).get(Source.SERVER).await()
-      val remoteConfig =
-        runCatching {
-          val cfgSnap = db.collection("appConfig").document("public").get(Source.SERVER).await()
-          if (cfgSnap.exists()) cfgSnap.toObject(RemoteAppConfig::class.java) else null
-        }.getOrNull()
       Result.success(
         CloudSyncReport(
           syncedAtMillis = System.currentTimeMillis(),
@@ -855,9 +1146,9 @@ class MalvinasRepository(
           vpnAccountsCount = vpnSnap.size(),
           resellersCount = resellersSnap.size(),
           servicePlansCount = plansSnap.size(),
+          recurringExpensesCount = recurringSnap.size(),
           hasSettingsDoc = settingsSnap.exists(),
           isFromServer = true,
-          remoteConfig = remoteConfig,
         )
       )
     } catch (e: CancellationException) {
@@ -895,6 +1186,10 @@ class MalvinasRepository(
         userRef.collection("servicePlans").get().await().toObjects(ServicePlan::class.java)
           .map { "${it.targetType}|${it.name.lowercase()}" }
           .toHashSet()
+      val existingRecurringKeys =
+        userRef.collection("recurringExpenses").get().await().toObjects(RecurringExpense::class.java)
+          .map { it.title.trim().lowercase() }
+          .toHashSet()
 
       val ops = mutableListOf<Pair<com.google.firebase.firestore.DocumentReference, Map<String, Any>>>()
 
@@ -931,6 +1226,8 @@ class MalvinasRepository(
               mapOf(
                 "userId" to uid,
                 "profileType" to vpn.profileType,
+                "clientSegment" to VpnAccount.normalizeSegment(vpn.clientSegment),
+                "archived" to vpn.archived,
                 "clientName" to vpn.clientName.trim().take(80),
                 "clientPhone" to vpn.clientPhone.trim().take(30),
                 "vpnUsername" to vpn.vpnUsername.trim().take(60),
@@ -995,6 +1292,29 @@ class MalvinasRepository(
                 "price" to plan.price.coerceIn(0.0, 1_000_000_000.0),
                 "durationDays" to plan.durationDays.coerceIn(1L, 365L),
                 "targetType" to safeTarget,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+              )
+          )
+        }
+      }
+
+      backup.recurringExpenses.forEach { exp ->
+        val cleanTitle = exp.title.trim().take(100)
+        val key = cleanTitle.lowercase()
+        if (cleanTitle.isNotBlank() && exp.amount > 0.0 && existingRecurringKeys.add(key)) {
+          val ref = userRef.collection("recurringExpenses").document()
+          ops.add(
+            ref to
+              mapOf(
+                "userId" to uid,
+                "title" to cleanTitle,
+                "category" to exp.category.trim().ifBlank { "Gastos fijos" }.take(50),
+                "amount" to exp.amount.coerceIn(0.01, 1_000_000_000.0),
+                "dueDay" to exp.dueDay.coerceIn(1L, 31L),
+                "active" to exp.active,
+                "lastAppliedMonthKey" to exp.lastAppliedMonthKey.trim(),
+                "notes" to exp.notes.trim().take(300),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp(),
               )
