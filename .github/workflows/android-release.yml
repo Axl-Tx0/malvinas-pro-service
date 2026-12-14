@@ -5,9 +5,8 @@ on:
     branches:
       - main
       - master
-    paths-ignore:
-      - 'docs/**'
-      - 'GITHUB_UPDATES.md'
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       version_tag:
@@ -22,35 +21,94 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          fetch-tags: true
 
       - name: Determine release version
         id: version
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
           INPUT_VERSION_TAG: ${{ github.event.inputs.version_tag }}
           INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
           RUN_NUM: ${{ github.run_number }}
         run: |
+          is_valid_semver() {
+            [[ "$1" =~ ^v?[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          }
+
+          parse_triplet() {
+            local clean="${1#v}"
+            clean="${clean#V}"
+            IFS='.' read -r maj min pat <<< "$clean"
+            echo "$((10#${maj:-1})) $((10#${min:-0})) $((10#${pat:-0}))"
+          }
+
+          version_gt() {
+            local a1 a2 a3 b1 b2 b3
+            read -r a1 a2 a3 <<< "$(parse_triplet "$1")"
+            read -r b1 b2 b3 <<< "$(parse_triplet "$2")"
+            if (( a1 != b1 )); then (( a1 > b1 )); return; fi
+            if (( a2 != b2 )); then (( a2 > b2 )); return; fi
+            (( a3 > b3 ))
+          }
+
           if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_VERSION_TAG" ]; then
             RAW_TAG="$INPUT_VERSION_TAG"
+          elif [ "$REF_TYPE" = "tag" ] && [ -n "$REF_NAME" ]; then
+            RAW_TAG="$REF_NAME"
           else
-            RAW_TAG="v1.0.${RUN_NUM}"
+            HIGHEST_TAG="v1.0.0"
+            while IFS= read -r existing; do
+              [ -z "$existing" ] && continue
+              if is_valid_semver "$existing" && version_gt "$existing" "$HIGHEST_TAG"; then
+                HIGHEST_TAG="$existing"
+              fi
+            done < <(git tag -l 'v*')
+
+            CANDIDATE_RUN="v1.0.$((10#${RUN_NUM}))"
+            read -r h_maj h_min h_pat <<< "$(parse_triplet "$HIGHEST_TAG")"
+            CANDIDATE_BUMP="v${h_maj}.${h_min}.$((h_pat + 1))"
+
+            if version_gt "$CANDIDATE_RUN" "$CANDIDATE_BUMP"; then
+              RAW_TAG="$CANDIDATE_RUN"
+            else
+              RAW_TAG="$CANDIDATE_BUMP"
+            fi
+
+            while git rev-parse -q --verify "refs/tags/${RAW_TAG}" >/dev/null 2>&1; do
+              read -r c_maj c_min c_pat <<< "$(parse_triplet "$RAW_TAG")"
+              RAW_TAG="v${c_maj}.${c_min}.$((c_pat + 1))"
+            done
           fi
+
           TAG="${RAW_TAG#refs/tags/}"
-          if [[ ! "$TAG" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]; then
+          if ! is_valid_semver "$TAG"; then
             echo "Etiqueta inválida: $TAG. Usá formato como v1.1.0"
             exit 1
           fi
           CLEAN_VERSION="${TAG#v}"
-          MIN_VCODE="$((RUN_NUM + 10))"
+          read -r v_maj v_min v_pat <<< "$(parse_triplet "$TAG")"
+          DEFAULT_VCODE="$(( (v_maj * 1000000) + (v_min * 1000) + v_pat ))"
+          if (( DEFAULT_VCODE <= 10#${RUN_NUM} + 10 )); then
+            DEFAULT_VCODE="$((10#${RUN_NUM} + 10))"
+          fi
+
           if [ -n "$INPUT_VERSION_CODE" ]; then
             if [[ ! "$INPUT_VERSION_CODE" =~ ^[0-9]+$ ]]; then
               echo "Código de versión inválido: debe ser numérico."
@@ -58,8 +116,10 @@ jobs:
             fi
             VCODE="$INPUT_VERSION_CODE"
           else
-            VCODE="$MIN_VCODE"
+            VCODE="$DEFAULT_VCODE"
           fi
+
+          echo "Versión a publicar: $TAG (versionName=$CLEAN_VERSION, versionCode=$VCODE)"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version_name=$CLEAN_VERSION" >> "$GITHUB_OUTPUT"
           echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
