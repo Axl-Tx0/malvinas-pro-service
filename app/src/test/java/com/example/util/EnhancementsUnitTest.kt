@@ -823,4 +823,57 @@ class EnhancementsUnitTest {
     assertEquals(20L, parsed[1].creditsCount)
     assertEquals(0, com.example.notifications.VpnNotificationManager.parseCachedReminders("invalid-json").size)
   }
+
+  @Test
+  fun expirationAndDetailsMessages_alwaysIncludeConfiguredPaymentMethod() {
+    val tomorrow = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 1)
+    val vpn =
+      com.example.data.model.VpnAccount(
+        clientName = "Marcos",
+        vpnUsername = "marcos_vpn",
+        planName = "Internet Ilimitado",
+        amountToCharge = 8000.0,
+        expirationMillis = tomorrow,
+        clientSegment = com.example.data.model.VpnAccount.SEGMENT_INDIVIDUAL,
+      )
+    val reseller =
+      com.example.data.model.Reseller(
+        name = "Sofía",
+        creditsCount = 10L,
+        pricePerCredit = 1500.0,
+        expirationMillis = tomorrow,
+      )
+
+    // 1. Default individual template includes {datos_pago} when payment method is configured
+    val defaultWithPayment =
+      UserSettings(
+        paymentBankOrWallet = "Mercado Pago",
+        paymentAlias = "malvinas.pro.mp",
+      )
+    val defaultReminder = WhatsAppHelper.buildVpnReminderMessage(vpn, defaultWithPayment)
+    assertTrue(defaultReminder.contains("vence mañana"))
+    assertTrue(defaultReminder.contains("malvinas.pro.mp"))
+    assertTrue(defaultReminder.contains("Mercado Pago"))
+
+    // 2. Legacy/custom template without {datos_pago} still appends configured payment method
+    val legacyTemplateSettings =
+      defaultWithPayment.copy(
+        whatsappVpnTemplate = "Hola {nombre}, tu servicio vence el {vencimiento}. Total: {monto}",
+      )
+    val legacyReminder = WhatsAppHelper.buildVpnReminderMessage(vpn, legacyTemplateSettings)
+    assertTrue(legacyReminder.contains("vence mañana"))
+    assertTrue(legacyReminder.contains("malvinas.pro.mp"))
+
+    // 3. User account details + expiration message includes configured payment details cleanly
+    val userDetails = WhatsAppHelper.buildVpnAccountDetailsMessage(vpn, defaultWithPayment)
+    assertTrue(userDetails.contains("@marcos_vpn"))
+    assertTrue(userDetails.contains("Vencimiento:"))
+    assertTrue(userDetails.contains("malvinas.pro.mp"))
+    assertFalse(userDetails.contains("Enseguida te paso"))
+
+    // 4. Reseller summary includes configured payment details cleanly
+    val resellerSummary = WhatsAppHelper.buildResellerSummaryMessage(reseller, defaultWithPayment)
+    assertTrue(resellerSummary.contains("Sofía"))
+    assertTrue(resellerSummary.contains("malvinas.pro.mp"))
+  }
 }

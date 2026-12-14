@@ -168,6 +168,8 @@ data class UserSettings(
       💰 Importe a pagar: {monto}
       ⏰ Fecha de vencimiento: {vencimiento}
 
+      {datos_pago}
+
       ¡No te quedes sin conexión! 🚀
 
       ¡Gracias por confiar en nosotros! 💙

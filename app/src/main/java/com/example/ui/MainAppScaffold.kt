@@ -457,6 +457,22 @@ fun MainAppScaffold(
   // Sync 1-day-before VPN local alarms off the Main Thread only when alarm-relevant fields change
   val currentSettings = (dashboardUi as? UiState.Success)?.data?.settings ?: UserSettings()
   val allVpns = (dashboardUi as? UiState.Success)?.data?.allVpnAccounts.orEmpty()
+  val paymentInfoSignature =
+    remember(
+      currentSettings.paymentBankOrWallet,
+      currentSettings.paymentHolderName,
+      currentSettings.paymentAlias,
+      currentSettings.paymentCbuCvu,
+      currentSettings.paymentLink,
+    ) {
+      buildString {
+        append(currentSettings.paymentBankOrWallet.hashCode()).append(':')
+        append(currentSettings.paymentHolderName.hashCode()).append(':')
+        append(currentSettings.paymentAlias.hashCode()).append(':')
+        append(currentSettings.paymentCbuCvu.hashCode()).append(':')
+        append(currentSettings.paymentLink.hashCode())
+      }
+    }
   val alarmSyncSignature =
     remember(
       allVpns,
@@ -465,6 +481,7 @@ fun MainAppScaffold(
       currentSettings.whatsappVpnTemplate,
       currentSettings.whatsappClientTemplate,
       currentSettings.defaultCountryCode,
+      paymentInfoSignature,
     ) {
       if (allVpns.isEmpty()) {
         ""
@@ -474,7 +491,8 @@ fun MainAppScaffold(
           append(currentSettings.businessName.hashCode()).append('|')
           append(currentSettings.whatsappVpnTemplate.hashCode()).append('|')
           append(currentSettings.whatsappClientTemplate.hashCode()).append('|')
-          append(currentSettings.defaultCountryCode).append(';')
+          append(currentSettings.defaultCountryCode).append('|')
+          append(paymentInfoSignature).append(';')
           for (v in allVpns) {
             append(v.id).append(':')
             append(v.archived).append(':')
@@ -504,6 +522,7 @@ fun MainAppScaffold(
       currentSettings.reminderHour,
       currentSettings.businessName,
       currentSettings.defaultCountryCode,
+      paymentInfoSignature,
     ) {
       if (allResellers.isEmpty()) {
         ""
@@ -511,7 +530,8 @@ fun MainAppScaffold(
         buildString(allResellers.size * 36) {
           append(currentSettings.reminderHour).append('|')
           append(currentSettings.businessName.hashCode()).append('|')
-          append(currentSettings.defaultCountryCode).append(';')
+          append(currentSettings.defaultCountryCode).append('|')
+          append(paymentInfoSignature).append(';')
           for (r in allResellers) {
             append(r.id).append(':')
             append(r.expirationMillis).append(':')

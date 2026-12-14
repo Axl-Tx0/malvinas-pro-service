@@ -185,7 +185,12 @@ fun PaymentDetailsDialog(
                       modifier = Modifier.size(18.dp),
                     )
                     Text(
-                      text = "Paso 1 · ${target.userDetailsLabel}",
+                      text =
+                        if (settings.hasPaymentInfo) {
+                          "Paso 1 · ${target.userDetailsLabel} + pago"
+                        } else {
+                          "Paso 1 · ${target.userDetailsLabel}"
+                        },
                       style = MaterialTheme.typography.labelLarge,
                       fontWeight = FontWeight.Bold,
                       color = if (step1Sent) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
@@ -235,7 +240,13 @@ fun PaymentDetailsDialog(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                      text = if (step1Sent) "Reenviar datos" else "1. Enviar datos",
+                      text =
+                        when {
+                          step1Sent && settings.hasPaymentInfo -> "Reenviar datos y pago"
+                          step1Sent -> "Reenviar datos"
+                          settings.hasPaymentInfo -> "1. Enviar datos y pago"
+                          else -> "1. Enviar datos"
+                        },
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -317,7 +328,7 @@ fun PaymentDetailsDialog(
                     modifier = Modifier.size(18.dp),
                   )
                   Text(
-                    text = "Paso 2 · Método de pago",
+                    text = "Paso 2 · Solo método de pago (opcional)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.tertiary,

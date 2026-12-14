@@ -73,21 +73,29 @@ object WhatsAppHelper {
         settings.whatsappVpnTemplate.ifBlank { UserSettings.DEFAULT_VPN_TEMPLATE }
       }
     val paymentBlock = buildPaymentDetailsBlock(settings)
-    return renderTemplate(
-      template = template,
-      variables =
-        mapOf(
-          "nombre" to vpn.clientName,
-          "servicio" to serviceLabel,
-          "usuario" to vpn.vpnUsername,
-          "usuario_vpn" to vpn.vpnUsername,
-          "periodo" to periodText,
-          "monto" to amountText,
-          "vencimiento" to dueDateText,
-          "empresa" to businessName,
-          "datos_pago" to paymentBlock,
-        ),
-    ).replace(Regex("\n{3,}"), "\n\n").trim()
+    val rendered =
+      renderTemplate(
+        template = template,
+        variables =
+          mapOf(
+            "nombre" to vpn.clientName,
+            "servicio" to serviceLabel,
+            "usuario" to vpn.vpnUsername,
+            "usuario_vpn" to vpn.vpnUsername,
+            "periodo" to periodText,
+            "monto" to amountText,
+            "vencimiento" to dueDateText,
+            "empresa" to businessName,
+            "datos_pago" to paymentBlock,
+          ),
+      )
+    val withPaymentMethod =
+      if (!template.contains("{datos_pago}") && paymentBlock.isNotBlank()) {
+        "$rendered\n\n$paymentBlock"
+      } else {
+        rendered
+      }
+    return withPaymentMethod.replace(Regex("\n{3,}"), "\n\n").trim()
   }
 
   fun buildPaymentDetailsBlock(settings: UserSettings): String {
@@ -205,14 +213,21 @@ object WhatsAppHelper {
       }
     }
     val detailsBlock = lines.joinToString("\n")
-    return """
-      👋 ¡Hola, ${vpn.clientName.trim()}!
-
-      📋 *Datos de tu servicio en $businessName:*
-      $detailsBlock
-
-      Enseguida te paso los datos del método de pago para abonar. 💙
-    """.trimIndent()
+    val paymentBlock = buildPaymentDetailsBlock(settings)
+    return buildString {
+      append("👋 ¡Hola, ").append(vpn.clientName.trim()).append("!\n\n")
+      append("📋 *Datos de tu servicio en ").append(businessName).append(":*")
+      if (detailsBlock.isNotBlank()) {
+        append('\n').append(detailsBlock)
+      }
+      append("\n\n")
+      if (paymentBlock.isNotBlank()) {
+        append(paymentBlock)
+        append("\n\n📩 Cuando realices el pago, enviame el comprobante por acá. 💙")
+      } else {
+        append("Enseguida te paso los datos del método de pago para abonar. 💙")
+      }
+    }
   }
 
   fun buildResellerSummaryMessage(
@@ -237,17 +252,18 @@ object WhatsAppHelper {
       } else {
         ""
       }
-    return """
-      👋 ¡Hola, ${reseller.name}!
-
-      💙 Resumen de tus créditos en $businessName:
-
-      🎟️ Créditos disponibles: ${reseller.creditsCount}
-      💵 Valor por crédito: $unitPrice
-      💰 Total: $total$expirationLine
-
-      ¡Gracias por trabajar con nosotros! 🚀
-    """.trimIndent()
+    val paymentBlock = buildPaymentDetailsBlock(settings)
+    return buildString {
+      append("👋 ¡Hola, ").append(reseller.name).append("!\n\n")
+      append("💙 Resumen de tus créditos en ").append(businessName).append(":\n\n")
+      append("🎟️ Créditos disponibles: ").append(reseller.creditsCount).append('\n')
+      append("💵 Valor por crédito: ").append(unitPrice).append('\n')
+      append("💰 Total: ").append(total).append(expirationLine)
+      if (paymentBlock.isNotBlank()) {
+        append("\n\n").append(paymentBlock)
+      }
+      append("\n\n¡Gracias por trabajar con nosotros! 🚀")
+    }
   }
 
   fun buildPaymentReceiptMessage(
