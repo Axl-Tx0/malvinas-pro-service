@@ -654,6 +654,25 @@
         "timestampMillis",
         "createdAt"
       ]
+    },
+    "RemoteUpdatesConfig": {
+      "title": "RemoteUpdatesConfig",
+      "description": "Admin-published GitHub repository slug and real-time update prompt notice stored in /appConfig/updates.",
+      "type": "object",
+      "properties": {
+        "githubRepo": { "type": "string" },
+        "publishedActive": { "type": "boolean" },
+        "publishedVersion": { "type": "string" },
+        "publishedVersionCode": { "type": "integer" },
+        "publishedTitle": { "type": "string" },
+        "publishedNotes": { "type": "string" },
+        "publishedUrl": { "type": "string" },
+        "isMandatory": { "type": "boolean" },
+        "publishedAtMillis": { "type": "integer" },
+        "updatedBy": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["githubRepo", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -692,6 +711,10 @@
     "/appConfig/support": {
       "schema": { "$ref": "#/entities/AdminSupportContact" },
       "description": "Admin-managed WhatsApp contact number readable by signed-in users on the disabled/unauthorized lock screen."
+    },
+    "/appConfig/updates": {
+      "schema": { "$ref": "#/entities/RemoteUpdatesConfig" },
+      "description": "Admin-managed GitHub repo and real-time update notice readable by authorized users and writable only by Admin."
     },
     "/authorizedUsers/{accountId}": {
       "schema": { "$ref": "#/entities/AuthorizedUser" },

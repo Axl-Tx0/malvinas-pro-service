@@ -10,18 +10,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,7 +38,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,12 +50,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.ui.viewmodel.CloudSyncUiState
+import com.example.util.EffectiveAppUpdate
 import com.example.util.Formatters
 import com.example.util.GitHubReleaseUpdater
 import com.example.util.GitHubUpdateUiState
 import com.example.util.InstalledAppVersionInfo
+import com.example.util.RemoteUpdatesConfig
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -251,18 +261,55 @@ fun CloudSyncAndBackupCard(
 @Composable
 fun AppUpdateSectionCard(
   versionInfo: InstalledAppVersionInfo,
-  githubRepo: String,
+  updatesConfig: RemoteUpdatesConfig,
   githubUpdateState: GitHubUpdateUiState,
+  effectiveUpdate: EffectiveAppUpdate?,
   isAdmin: Boolean,
   isSavingRepo: Boolean,
+  isPublishingUpdate: Boolean,
   onSaveGitHubRepo: (String) -> Unit,
+  onPublishUpdate: (
+    version: String,
+    versionCode: Long,
+    title: String,
+    notes: String,
+    url: String,
+    isMandatory: Boolean,
+  ) -> Unit,
+  onClearPublishedUpdate: () -> Unit,
   onCheckGitHubUpdates: () -> Unit,
-  onOpenGitHubDownload: (String) -> Unit,
+  onOpenUpdateDownload: (String) -> Unit,
   onOpenGitHubReleases: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val githubRepo = updatesConfig.githubRepo
   var repoInput by remember(githubRepo) { mutableStateOf(githubRepo) }
   val hasValidRepo = GitHubReleaseUpdater.normalizeRepoSlug(githubRepo) != null
+  val githubAvailableRelease = (githubUpdateState as? GitHubUpdateUiState.UpdateAvailable)?.release
+
+  var publishVersion by
+    remember(updatesConfig.publishedVersion) {
+      mutableStateOf(
+        updatesConfig.publishedVersion.ifBlank {
+          githubAvailableRelease?.tagName ?: "v${versionInfo.versionName}"
+        }
+      )
+    }
+  var publishCodeText by
+    remember(updatesConfig.publishedVersionCode) {
+      mutableStateOf(
+        if (updatesConfig.publishedVersionCode > 0L) updatesConfig.publishedVersionCode.toString()
+        else ""
+      )
+    }
+  var publishTitle by
+    remember(updatesConfig.publishedTitle) { mutableStateOf(updatesConfig.publishedTitle) }
+  var publishNotes by
+    remember(updatesConfig.publishedNotes) { mutableStateOf(updatesConfig.publishedNotes) }
+  var publishUrl by
+    remember(updatesConfig.publishedUrl) { mutableStateOf(updatesConfig.publishedUrl) }
+  var publishMandatory by
+    remember(updatesConfig.isMandatory) { mutableStateOf(updatesConfig.isMandatory) }
 
   Card(
     modifier = modifier.fillMaxWidth(),
@@ -286,7 +333,7 @@ fun AppUpdateSectionCard(
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "Actualizaciones desde GitHub",
+            text = "Actualizaciones de la app",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
           )
@@ -334,7 +381,412 @@ fun AppUpdateSectionCard(
         }
       }
 
+      if (effectiveUpdate != null) {
+        val sizeLabel = GitHubReleaseUpdater.formatSizeMb(effectiveUpdate.apkSizeBytes)
+        Surface(
+          modifier = Modifier.fillMaxWidth(),
+          shape = RoundedCornerShape(12.dp),
+          color =
+            if (effectiveUpdate.isMandatory) {
+              MaterialTheme.colorScheme.errorContainer
+            } else {
+              MaterialTheme.colorScheme.primaryContainer
+            },
+        ) {
+          val contentColor =
+            if (effectiveUpdate.isMandatory) {
+              MaterialTheme.colorScheme.onErrorContainer
+            } else {
+              MaterialTheme.colorScheme.onPrimaryContainer
+            }
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text =
+                if (effectiveUpdate.isMandatory) {
+                  "Actualización obligatoria: ${effectiveUpdate.title}"
+                } else {
+                  "Nueva versión disponible: ${effectiveUpdate.title}"
+                },
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = contentColor,
+            )
+            val metaParts =
+              buildList {
+                add(effectiveUpdate.tagOrVersion)
+                add(effectiveUpdate.sourceLabel)
+                if (sizeLabel.isNotBlank()) add("APK $sizeLabel")
+              }
+            Text(
+              text = metaParts.joinToString(" · "),
+              style = MaterialTheme.typography.labelMedium,
+              color = contentColor,
+            )
+            if (effectiveUpdate.notes.isNotBlank()) {
+              Text(
+                text = effectiveUpdate.notes,
+                style = MaterialTheme.typography.bodySmall,
+                color = contentColor,
+              )
+            }
+            Text(
+              text = "Se instala encima de tu app actual sin desinstalar ni perder datos.",
+              style = MaterialTheme.typography.labelSmall,
+              color = contentColor.copy(alpha = 0.85f),
+            )
+            Button(
+              onClick = { onOpenUpdateDownload(effectiveUpdate.downloadUrl) },
+              modifier = Modifier.fillMaxWidth().testTag("download_github_update_button"),
+              shape = RoundedCornerShape(12.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Download,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                if (effectiveUpdate.isDirectApk) {
+                  "Descargar APK ahora"
+                } else {
+                  "Abrir actualización"
+                }
+              )
+            }
+          }
+        }
+      }
+
+      when (githubUpdateState) {
+        GitHubUpdateUiState.Idle -> {
+          if (effectiveUpdate == null) {
+            Text(
+              text =
+                if (hasValidRepo) {
+                  "La app busca automáticamente nuevas versiones en GitHub y avisos publicados por el Administrador."
+                } else if (isAdmin) {
+                  "Subí este proyecto a GitHub, guardá tu repositorio abajo o publicá una actualización manualmente."
+                } else {
+                  "Todavía no se vinculó un repositorio de GitHub para actualizaciones."
+                },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+        GitHubUpdateUiState.RepoNotConfigured -> {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+          ) {
+            Text(
+              text =
+                if (isAdmin) {
+                  "Ingresá y guardá tu repositorio de GitHub (ej: tu-usuario/malvinas-pro-service)."
+                } else {
+                  "El administrador aún no configuró el repositorio de GitHub."
+                },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(10.dp),
+            )
+          }
+        }
+        GitHubUpdateUiState.Checking -> {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            Text(
+              text = "Consultando último Release en GitHub...",
+              style = MaterialTheme.typography.bodySmall,
+            )
+          }
+        }
+        is GitHubUpdateUiState.UpToDate -> {
+          if (effectiveUpdate == null) {
+            Surface(
+              modifier = Modifier.fillMaxWidth(),
+              shape = RoundedCornerShape(10.dp),
+              color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+            ) {
+              Text(
+                text =
+                  "Tenés la última versión al día (instalada v${githubUpdateState.installedVersion} · último release ${githubUpdateState.latestTag}).",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.padding(10.dp),
+              )
+            }
+          }
+        }
+        is GitHubUpdateUiState.UpdateAvailable -> Unit
+        is GitHubUpdateUiState.Error -> {
+          Text(
+            text = githubUpdateState.message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedButton(
+          onClick = onCheckGitHubUpdates,
+          enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
+          modifier = Modifier.weight(1f).testTag("check_github_update_button"),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Refresh,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Buscar ahora", maxLines = 1)
+        }
+
+        OutlinedButton(
+          onClick = onOpenGitHubReleases,
+          enabled = hasValidRepo,
+          modifier = Modifier.weight(0.9f).testTag("open_github_releases_button"),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Ver releases", maxLines = 1)
+        }
+      }
+
       if (isAdmin) {
+        HorizontalDivider()
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Campaign,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Publicar actualización para todos (Admin)",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text =
+                "Cuando publicás acá o subís un Release a GitHub, todos los celulares detectan el aviso y les pide actualizar.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+
+        if (updatesConfig.publishedActive) {
+          Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text =
+                    buildString {
+                      append("Aviso activo: ")
+                      append(
+                        updatesConfig.publishedVersion.ifBlank {
+                          "Compilación ${updatesConfig.publishedVersionCode}"
+                        }
+                      )
+                      if (updatesConfig.isMandatory) append(" (Obligatoria)")
+                    },
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+                if (updatesConfig.publishedAtMillis > 0L) {
+                  Text(
+                    text = "Publicado: ${formatDateTime(updatesConfig.publishedAtMillis)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                  )
+                }
+              }
+              TextButton(
+                onClick = onClearPublishedUpdate,
+                enabled = !isPublishingUpdate,
+                modifier = Modifier.testTag("clear_published_update_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.DeleteOutline,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Retirar")
+              }
+            }
+          }
+        }
+
+        if (githubAvailableRelease != null) {
+          OutlinedButton(
+            onClick = {
+              publishVersion = githubAvailableRelease.tagName
+              publishTitle = githubAvailableRelease.releaseName
+              publishNotes = githubAvailableRelease.notes
+              publishUrl = githubAvailableRelease.bestOpenUrl
+            },
+            modifier = Modifier.fillMaxWidth().testTag("prefill_from_github_release_button"),
+            shape = RoundedCornerShape(12.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Download,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Usar datos del último Release (${githubAvailableRelease.tagName})")
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedTextField(
+            value = publishVersion,
+            onValueChange = { if (it.length <= 32) publishVersion = it },
+            label = { Text("Versión (ej: v1.0.9)") },
+            singleLine = true,
+            modifier = Modifier.weight(1.1f).testTag("publish_update_version_input"),
+          )
+          OutlinedTextField(
+            value = publishCodeText,
+            onValueChange = { raw ->
+              val digits = raw.filter { it.isDigit() }.take(9)
+              publishCodeText = digits
+            },
+            label = { Text("Comp. mín.") },
+            placeholder = { Text("2") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(0.9f).testTag("publish_update_code_input"),
+          )
+        }
+
+        OutlinedTextField(
+          value = publishTitle,
+          onValueChange = { if (it.length <= 80) publishTitle = it },
+          label = { Text("Título del aviso (opcional)") },
+          placeholder = { Text("Malvinas Pro Service $publishVersion") },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("publish_update_title_input"),
+        )
+
+        OutlinedTextField(
+          value = publishNotes,
+          onValueChange = { if (it.length <= 600) publishNotes = it },
+          label = { Text("Novedades para los usuarios (opcional)") },
+          placeholder = { Text("Guía interactiva para correos nuevos, mejoras...") },
+          minLines = 2,
+          maxLines = 4,
+          modifier = Modifier.fillMaxWidth().testTag("publish_update_notes_input"),
+        )
+
+        OutlinedTextField(
+          value = publishUrl,
+          onValueChange = { if (it.length <= 300) publishUrl = it },
+          label = { Text("Enlace https:// de descarga (opcional)") },
+          placeholder = { Text("https://github.com/$githubRepo/releases/latest") },
+          supportingText = {
+            Text("Si lo dejás vacío, abre automáticamente el último APK/Release de tu GitHub.")
+          },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("publish_update_url_input"),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = "Actualización obligatoria",
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.Medium,
+            )
+            Text(
+              text = "Pide actualizar sin botón de 'Más tarde' hasta instalar la nueva versión.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = publishMandatory,
+            onCheckedChange = { publishMandatory = it },
+            modifier = Modifier.testTag("publish_update_mandatory_switch"),
+          )
+        }
+
+        Button(
+          onClick = {
+            onPublishUpdate(
+              publishVersion,
+              publishCodeText.toLongOrNull() ?: 0L,
+              publishTitle,
+              publishNotes,
+              publishUrl,
+              publishMandatory,
+            )
+          },
+          enabled = !isPublishingUpdate,
+          modifier = Modifier.fillMaxWidth().testTag("publish_app_update_button"),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          if (isPublishingUpdate) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(16.dp),
+              strokeWidth = 2.dp,
+              color = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Publicando aviso...")
+          } else {
+            Icon(
+              imageVector = Icons.Filled.Campaign,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Publicar actualización para todos")
+          }
+        }
+
+        HorizontalDivider()
+
         OutlinedTextField(
           value = repoInput,
           onValueChange = { if (it.length <= 160) repoInput = it },
@@ -369,178 +821,143 @@ fun AppUpdateSectionCard(
           }
         }
       }
+    }
+  }
+}
 
-      HorizontalDivider()
-
-      when (githubUpdateState) {
-        GitHubUpdateUiState.Idle -> {
-          Text(
-            text =
-              if (hasValidRepo) {
-                "Comprobá si hay un nuevo Release con APK disponible en GitHub."
-              } else if (isAdmin) {
-                "Subí este proyecto a GitHub, guardá arriba tu usuario/repositorio y publicá una versión desde Actions."
-              } else {
-                "Todavía no se vinculó un repositorio de GitHub para actualizaciones."
-              },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        GitHubUpdateUiState.RepoNotConfigured -> {
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-          ) {
-            Text(
-              text =
-                if (isAdmin) {
-                  "Primero ingresá y guardá tu repositorio de GitHub (ej: tu-usuario/malvinas-pro-service)."
-                } else {
-                  "El administrador aún no configuró el repositorio de GitHub para buscar actualizaciones."
-                },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(10.dp),
-            )
-          }
-        }
-        GitHubUpdateUiState.Checking -> {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            Text(
-              text = "Consultando último Release en GitHub...",
-              style = MaterialTheme.typography.bodySmall,
-            )
-          }
-        }
-        is GitHubUpdateUiState.UpToDate -> {
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
-          ) {
-            Text(
-              text =
-                "Tenés la última versión publicada en GitHub (instalada v${githubUpdateState.installedVersion} · último release ${githubUpdateState.latestTag}).",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onTertiaryContainer,
-              modifier = Modifier.padding(10.dp),
-            )
-          }
-        }
-        is GitHubUpdateUiState.UpdateAvailable -> {
-          val release = githubUpdateState.release
-          val sizeLabel = GitHubReleaseUpdater.formatSizeMb(release.apkSizeBytes)
-          Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-          ) {
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                text = "Nueva versión disponible: ${release.releaseName}",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-              )
-              val metaParts =
-                buildList {
-                  add("Tag ${release.tagName}")
-                  if (release.publishedAt.isNotBlank()) add(release.publishedAt)
-                  if (sizeLabel.isNotBlank()) add("APK $sizeLabel")
-                }
-              Text(
-                text = metaParts.joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-              )
-              if (release.notes.isNotBlank()) {
-                Text(
-                  text = release.notes,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-              }
-              Text(
-                text = "Se instala encima de tu app actual sin desinstalar ni perder datos.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-              )
-              Button(
-                onClick = { onOpenGitHubDownload(release.bestOpenUrl) },
-                modifier = Modifier.fillMaxWidth().testTag("download_github_update_button"),
-                shape = RoundedCornerShape(12.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Filled.Download,
-                  contentDescription = null,
-                  modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                  if (release.apkDownloadUrl != null) {
-                    "Descargar APK desde GitHub"
-                  } else {
-                    "Abrir versión en GitHub"
-                  }
-                )
-              }
-            }
-          }
-        }
-        is GitHubUpdateUiState.Error -> {
-          Text(
-            text = githubUpdateState.message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
-          )
-        }
+@Composable
+fun PendingUpdateBanner(
+  update: EffectiveAppUpdate,
+  onUpdateNow: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    modifier = modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(14.dp),
+    color = MaterialTheme.colorScheme.primaryContainer,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Filled.SystemUpdate,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(20.dp),
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "Actualización disponible (${update.tagOrVersion})",
+          style = MaterialTheme.typography.labelLarge,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        Text(
+          text = "Tocá Actualizar para bajar la nueva versión.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+        )
       }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      Button(
+        onClick = onUpdateNow,
+        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.testTag("banner_update_now_button"),
       ) {
-        OutlinedButton(
-          onClick = onCheckGitHubUpdates,
-          enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
-          modifier = Modifier.weight(1f).testTag("check_github_update_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.Refresh,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Buscar en GitHub", maxLines = 1)
-        }
-
-        OutlinedButton(
-          onClick = onOpenGitHubReleases,
-          enabled = hasValidRepo,
-          modifier = Modifier.weight(0.9f).testTag("open_github_releases_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Ver releases", maxLines = 1)
-        }
+        Text("Actualizar")
       }
     }
   }
+}
+
+@Composable
+fun AppUpdatePromptDialog(
+  update: EffectiveAppUpdate,
+  installedVersion: InstalledAppVersionInfo,
+  onUpdateNow: () -> Unit,
+  onLater: () -> Unit,
+) {
+  val sizeLabel = GitHubReleaseUpdater.formatSizeMb(update.apkSizeBytes)
+  AlertDialog(
+    onDismissRequest = {
+      if (!update.isMandatory) {
+        onLater()
+      }
+    },
+    properties =
+      DialogProperties(
+        dismissOnBackPress = !update.isMandatory,
+        dismissOnClickOutside = !update.isMandatory,
+      ),
+    icon = {
+      Icon(
+        imageVector = Icons.Filled.SystemUpdate,
+        contentDescription = null,
+        tint =
+          if (update.isMandatory) MaterialTheme.colorScheme.error
+          else MaterialTheme.colorScheme.primary,
+      )
+    },
+    title = {
+      Text(
+        if (update.isMandatory) "Actualización obligatoria"
+        else "Nueva actualización disponible"
+      )
+    },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "${update.title} (${update.tagOrVersion})",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+        )
+        Text(
+          text =
+            buildString {
+              append("Instalada: v${installedVersion.versionName}")
+              append(" (Comp. ${installedVersion.versionCode})")
+              if (sizeLabel.isNotBlank()) append(" · APK $sizeLabel")
+            },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (update.notes.isNotBlank()) {
+          Text(
+            text = update.notes,
+            style = MaterialTheme.typography.bodySmall,
+          )
+        }
+        Text(
+          text = "Se instala directamente encima sin desinstalar ni perder tus datos.",
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.primary,
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = onUpdateNow,
+        modifier = Modifier.testTag("dialog_download_github_update_button"),
+      ) {
+        Text("Actualizar ahora")
+      }
+    },
+    dismissButton =
+      if (!update.isMandatory) {
+        {
+          TextButton(
+            onClick = onLater,
+            modifier = Modifier.testTag("dialog_dismiss_github_update_button"),
+          ) {
+            Text("Más tarde")
+          }
+        }
+      } else {
+        null
+      },
+  )
 }
 
 private fun formatDateTime(millis: Long): String {

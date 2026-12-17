@@ -66,9 +66,11 @@ import com.example.ui.components.AppUpdateSectionCard
 import com.example.ui.components.CloudSyncAndBackupCard
 import com.example.ui.viewmodel.CloudSyncUiState
 import com.example.ui.viewmodel.DashboardData
+import com.example.util.EffectiveAppUpdate
 import com.example.util.Formatters
 import com.example.util.GitHubUpdateUiState
 import com.example.util.InstalledAppVersionInfo
+import com.example.util.RemoteUpdatesConfig
 import com.example.util.WhatsAppHelper
 
 private val VPN_VARIABLES =
@@ -104,15 +106,26 @@ fun SettingsScreen(
   hasNotificationPermission: Boolean,
   cloudSyncState: CloudSyncUiState,
   versionInfo: InstalledAppVersionInfo,
-  githubRepo: String,
+  updatesConfig: RemoteUpdatesConfig,
   githubUpdateState: GitHubUpdateUiState,
+  effectiveUpdate: EffectiveAppUpdate?,
   isSavingGitHubRepo: Boolean,
+  isPublishingUpdate: Boolean,
   onSyncCloudNow: () -> Unit,
   onExportCloudBackup: () -> Unit,
   onImportCloudBackup: () -> Unit,
   onSaveGitHubRepo: (String) -> Unit,
+  onPublishUpdate: (
+    version: String,
+    versionCode: Long,
+    title: String,
+    notes: String,
+    url: String,
+    isMandatory: Boolean,
+  ) -> Unit,
+  onClearPublishedUpdate: () -> Unit,
   onCheckGitHubUpdates: () -> Unit,
-  onOpenGitHubDownload: (String) -> Unit,
+  onOpenUpdateDownload: (String) -> Unit,
   onOpenGitHubReleases: () -> Unit,
   onSaveSettings: (UserSettings) -> Unit,
   onTestWhatsAppMessage: (String, String) -> Unit,
@@ -739,13 +752,17 @@ fun SettingsScreen(
     item(key = "settings_app_updates", contentType = "settings_card") {
       AppUpdateSectionCard(
         versionInfo = versionInfo,
-        githubRepo = githubRepo,
+        updatesConfig = updatesConfig,
         githubUpdateState = githubUpdateState,
+        effectiveUpdate = effectiveUpdate,
         isAdmin = isAdmin,
         isSavingRepo = isSavingGitHubRepo,
+        isPublishingUpdate = isPublishingUpdate,
         onSaveGitHubRepo = onSaveGitHubRepo,
+        onPublishUpdate = onPublishUpdate,
+        onClearPublishedUpdate = onClearPublishedUpdate,
         onCheckGitHubUpdates = onCheckGitHubUpdates,
-        onOpenGitHubDownload = onOpenGitHubDownload,
+        onOpenUpdateDownload = onOpenUpdateDownload,
         onOpenGitHubReleases = onOpenGitHubReleases,
       )
     }

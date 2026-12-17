@@ -74,6 +74,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,7 +96,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -118,6 +122,7 @@ import com.example.ui.auth.signOut
 import com.example.ui.components.AccountAndNotificationDialog
 import com.example.ui.components.AlbicelesteRibbonStripe
 import com.example.ui.components.AppOnboardingGuideOverlay
+import com.example.ui.components.AppUpdatePromptDialog
 import com.example.ui.components.BulkPriceUpdateDialog
 import com.example.ui.components.ClientPaymentHistoryDialog
 import com.example.ui.components.GroupBroadcastDialog
@@ -129,6 +134,7 @@ import com.example.ui.components.PaymentDetailsDialog
 import com.example.ui.components.PaymentDetailsTarget
 import com.example.ui.components.PaymentPromiseSheet
 import com.example.ui.components.PaymentReceiptDialog
+import com.example.ui.components.PendingUpdateBanner
 import com.example.ui.components.QuickCollectionDialog
 import com.example.ui.components.RecurringExpensesDialog
 import com.example.ui.components.ReferralsRankingDialog
@@ -157,6 +163,7 @@ import com.example.util.GitHubReleaseUpdater
 import com.example.util.GitHubUpdateUiState
 import com.example.util.PaymentReceiptData
 import com.example.util.ReferralHelper
+import com.example.util.RemoteUpdatesConfig
 import com.example.util.WhatsAppHelper
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -268,17 +275,18 @@ fun MainAppScaffold(
     viewModel.snackbarEvents.collect { msg -> snackbarHostState.showSnackbar(msg) }
   }
 
-  // Installed app version & GitHub Releases updater
+  // Installed app version, GitHub Releases & Admin live updates
   val installedVersionInfo = remember(context) { AppUpdateHelper.getInstalledVersionInfo(context) }
   val accessControlRepo =
     remember(context) {
       val databaseId = context.getString(R.string.firestore_database_id)
       AccessControlRepository(FirebaseFirestore.getInstance(databaseId))
     }
-  val githubRepo by
+  val updatesConfig by
     accessControlRepo
-      .observeGitHubUpdateRepo()
-      .collectAsStateWithLifecycle(initialValue = GitHubReleaseUpdater.DEFAULT_GITHUB_REPO)
+      .observeUpdatesConfig()
+      .collectAsStateWithLifecycle(initialValue = RemoteUpdatesConfig())
+  val githubRepo = updatesConfig.githubRepo
   val pendingAdminPins by
     remember(isAdmin, accessControlRepo) {
       if (isAdmin) accessControlRepo.observePendingAdminPins() else flowOf(emptyList())
@@ -304,20 +312,56 @@ fun MainAppScaffold(
   }
   var githubUpdateState by remember { mutableStateOf<GitHubUpdateUiState>(GitHubUpdateUiState.Idle) }
   var isSavingGitHubRepo by remember { mutableStateOf(false) }
-  var dismissedGitHubTag by remember { mutableStateOf<String?>(null) }
+  var isPublishingUpdate by remember { mutableStateOf(false) }
+  var lastGitHubCheckMillis by remember { mutableLongStateOf(0L) }
+  var dismissedUpdateKey by remember { mutableStateOf<String?>(null) }
 
-  LaunchedEffect(githubRepo) {
-    if (GitHubReleaseUpdater.normalizeRepoSlug(githubRepo) != null) {
+  val effectiveUpdate =
+    remember(installedVersionInfo, updatesConfig, githubUpdateState) {
+      GitHubReleaseUpdater.resolveEffectiveUpdate(
+        installedVersionName = installedVersionInfo.versionName,
+        installedVersionCode = installedVersionInfo.versionCode,
+        updatesConfig = updatesConfig,
+        githubState = githubUpdateState,
+      )
+    }
+  val currentUpdatePromptKey =
+    remember(effectiveUpdate, updatesConfig.publishedAtMillis) {
+      effectiveUpdate?.let {
+        "${it.tagOrVersion}:${it.versionCode}:${updatesConfig.publishedAtMillis}:${it.isMandatory}"
+      }
+    }
+
+  suspend fun checkGitHubSilently(repo: String) {
+    if (GitHubReleaseUpdater.normalizeRepoSlug(repo) != null) {
+      lastGitHubCheckMillis = System.currentTimeMillis()
       val result =
         GitHubReleaseUpdater.checkLatestRelease(
-          repoSlug = githubRepo,
+          repoSlug = repo,
           installedVersionName = installedVersionInfo.versionName,
         )
-      // Update silently on launch only if we found a new version or confirmed up-to-date
       if (result is GitHubUpdateUiState.UpdateAvailable || result is GitHubUpdateUiState.UpToDate) {
         githubUpdateState = result
       }
     }
+  }
+
+  LaunchedEffect(githubRepo) {
+    checkGitHubSilently(githubRepo)
+  }
+
+  val lifecycleOwner = LocalLifecycleOwner.current
+  DisposableEffect(lifecycleOwner, githubRepo) {
+    val observer = LifecycleEventObserver { _, event ->
+      if (event == Lifecycle.Event.ON_RESUME) {
+        val elapsed = System.currentTimeMillis() - lastGitHubCheckMillis
+        if (elapsed >= 5 * 60 * 1000L) {
+          coroutineScope.launch { checkGitHubSilently(githubRepo) }
+        }
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
   }
 
   val exportBackupLauncher =
@@ -917,6 +961,26 @@ fun MainAppScaffold(
             )
           }
 
+          if (
+            !showOnboardingGuide &&
+            effectiveUpdate != null &&
+            !effectiveUpdate.isMandatory &&
+            dismissedUpdateKey == currentUpdatePromptKey
+          ) {
+            PendingUpdateBanner(
+              update = effectiveUpdate,
+              onUpdateNow = {
+                if (!GitHubReleaseUpdater.openUpdateUrl(context, effectiveUpdate.downloadUrl)) {
+                  viewModel.notifyMessage("No se pudo abrir el enlace de actualización")
+                }
+              },
+              modifier =
+                Modifier.fillMaxWidth()
+                  .widthIn(max = 720.dp)
+                  .padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+          }
+
           if (currentRoute == ROUTE_OVERVIEW) {
             Column(
               modifier =
@@ -1168,9 +1232,11 @@ fun MainAppScaffold(
                       hasNotificationPermission = hasNotificationPermission,
                       cloudSyncState = cloudSyncState,
                       versionInfo = installedVersionInfo,
-                      githubRepo = githubRepo,
+                      updatesConfig = updatesConfig,
                       githubUpdateState = githubUpdateState,
+                      effectiveUpdate = effectiveUpdate,
                       isSavingGitHubRepo = isSavingGitHubRepo,
+                      isPublishingUpdate = isPublishingUpdate,
                       onSyncCloudNow = viewModel::syncWithGoogleCloudNow,
                       onExportCloudBackup = {
                         exportBackupLauncher.launch(CloudBackupHelper.suggestedBackupFileName())
@@ -1193,6 +1259,7 @@ fun MainAppScaffold(
                             } else {
                               viewModel.notifyMessage("Repositorio GitHub guardado: $normalized")
                               githubUpdateState = GitHubUpdateUiState.Checking
+                              lastGitHubCheckMillis = System.currentTimeMillis()
                               githubUpdateState =
                                 GitHubReleaseUpdater.checkLatestRelease(
                                   repoSlug = normalized,
@@ -1206,12 +1273,53 @@ fun MainAppScaffold(
                           }
                         }
                       },
+                      onPublishUpdate = { version, versionCode, title, notes, url, isMandatory ->
+                        coroutineScope.launch {
+                          isPublishingUpdate = true
+                          val result =
+                            accessControlRepo.publishAppUpdate(
+                              githubRepo = githubRepo,
+                              version = version,
+                              versionCode = versionCode,
+                              title = title,
+                              notes = notes,
+                              downloadUrl = url,
+                              isMandatory = isMandatory,
+                            )
+                          isPublishingUpdate = false
+                          result.onSuccess {
+                            dismissedUpdateKey = null
+                            viewModel.notifyMessage(
+                              "Actualización publicada: todos los usuarios verán el aviso para actualizar"
+                            )
+                          }.onFailure { err ->
+                            viewModel.notifyMessage(
+                              err.localizedMessage ?: "No se pudo publicar la actualización"
+                            )
+                          }
+                        }
+                      },
+                      onClearPublishedUpdate = {
+                        coroutineScope.launch {
+                          isPublishingUpdate = true
+                          val result = accessControlRepo.clearPublishedAppUpdate(githubRepo)
+                          isPublishingUpdate = false
+                          result.onSuccess {
+                            viewModel.notifyMessage("Aviso de actualización retirado")
+                          }.onFailure { err ->
+                            viewModel.notifyMessage(
+                              err.localizedMessage ?: "No se pudo retirar el aviso"
+                            )
+                          }
+                        }
+                      },
                       onCheckGitHubUpdates = {
                         coroutineScope.launch {
                           if (GitHubReleaseUpdater.normalizeRepoSlug(githubRepo) == null) {
                             githubUpdateState = GitHubUpdateUiState.RepoNotConfigured
                           } else {
                             githubUpdateState = GitHubUpdateUiState.Checking
+                            lastGitHubCheckMillis = System.currentTimeMillis()
                             githubUpdateState =
                               GitHubReleaseUpdater.checkLatestRelease(
                                 repoSlug = githubRepo,
@@ -1220,9 +1328,9 @@ fun MainAppScaffold(
                           }
                         }
                       },
-                      onOpenGitHubDownload = { trustedUrl ->
-                        if (!GitHubReleaseUpdater.openTrustedUrl(context, trustedUrl)) {
-                          viewModel.notifyMessage("No se pudo abrir el enlace oficial de GitHub")
+                      onOpenUpdateDownload = { updateUrl ->
+                        if (!GitHubReleaseUpdater.openUpdateUrl(context, updateUrl)) {
+                          viewModel.notifyMessage("No se pudo abrir el enlace de actualización")
                         }
                       },
                       onOpenGitHubReleases = {
@@ -1841,65 +1949,25 @@ fun MainAppScaffold(
     )
   }
 
-  val availableGitHubUpdate = githubUpdateState as? GitHubUpdateUiState.UpdateAvailable
   if (
     !showOnboardingGuide &&
-    availableGitHubUpdate != null &&
-    dismissedGitHubTag != availableGitHubUpdate.release.tagName
+    effectiveUpdate != null &&
+    (effectiveUpdate.isMandatory || dismissedUpdateKey != currentUpdatePromptKey)
   ) {
-    val release = availableGitHubUpdate.release
-    val sizeLabel = GitHubReleaseUpdater.formatSizeMb(release.apkSizeBytes)
-    AlertDialog(
-      onDismissRequest = { dismissedGitHubTag = release.tagName },
-      title = { Text("Nueva actualización disponible") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-          Text(
-            text = "${release.releaseName} (${release.tagName})",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-          )
-          Text(
-            text =
-              buildString {
-                append("Versión actual: v${availableGitHubUpdate.installedVersion}")
-                if (sizeLabel.isNotBlank()) append(" · APK $sizeLabel")
-              },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          if (release.notes.isNotBlank()) {
-            Text(
-              text = release.notes,
-              style = MaterialTheme.typography.bodySmall,
-            )
-          }
-          Text(
-            text = "Se instala directamente encima sin desinstalar ni perder tus datos.",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-          )
+    AppUpdatePromptDialog(
+      update = effectiveUpdate,
+      installedVersion = installedVersionInfo,
+      onUpdateNow = {
+        if (!effectiveUpdate.isMandatory) {
+          dismissedUpdateKey = currentUpdatePromptKey
+        }
+        if (!GitHubReleaseUpdater.openUpdateUrl(context, effectiveUpdate.downloadUrl)) {
+          viewModel.notifyMessage("No se pudo abrir la descarga de actualización")
         }
       },
-      confirmButton = {
-        TextButton(
-          onClick = {
-            dismissedGitHubTag = release.tagName
-            if (!GitHubReleaseUpdater.openTrustedUrl(context, release.bestOpenUrl)) {
-              viewModel.notifyMessage("No se pudo abrir la descarga de GitHub")
-            }
-          },
-          modifier = Modifier.testTag("dialog_download_github_update_button"),
-        ) {
-          Text("Actualizar ahora")
-        }
-      },
-      dismissButton = {
-        TextButton(
-          onClick = { dismissedGitHubTag = release.tagName },
-          modifier = Modifier.testTag("dialog_dismiss_github_update_button"),
-        ) {
-          Text("Más tarde")
+      onLater = {
+        if (!effectiveUpdate.isMandatory) {
+          dismissedUpdateKey = currentUpdatePromptKey
         }
       },
     )

@@ -995,4 +995,83 @@ test("Authorized owner can CRUD RecurringExpense; rejects invalid dueDay/amount/
   await assertSucceeds(ref.delete());
 });
 
+test("Admin can publish, update, merge, and clear app updates in appConfig/updates; rejects unsafe URLs and non-admin writes", async () => {
+  await authorizeEmail(ALICE_EMAIL, true);
+  const adminDb = adminContext().firestore();
+  const aliceDb = aliceContext().firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  const ref = adminDb.collection("appConfig").doc("updates");
+
+  // Admin publishes a GitHub repo + active mandatory update
+  await assertSucceeds(
+    ref.set({
+      githubRepo: "Axl-Tx0/malvinas-pro-service",
+      publishedActive: true,
+      publishedVersion: "v1.0.9",
+      publishedVersionCode: 1000009,
+      publishedTitle: "Malvinas Pro Service v1.0.9",
+      publishedNotes: "Guía interactiva para correos nuevos",
+      publishedUrl: "https://github.com/Axl-Tx0/malvinas-pro-service/releases/latest",
+      isMandatory: true,
+      publishedAtMillis: 1795000000000,
+      updatedBy: ADMIN_UID,
+      updatedAt: pastTimestamp(),
+    })
+  );
+
+  // Authorized user can read appConfig/updates; unauthenticated user cannot
+  await assertSucceeds(aliceDb.collection("appConfig").doc("updates").get());
+  await assertFails(unauthDb.collection("appConfig").doc("updates").get());
+
+  // Non-admin CANNOT write or modify appConfig/updates
+  await assertFails(
+    aliceDb.collection("appConfig").doc("updates").set({
+      githubRepo: "attacker/evil",
+      updatedBy: ALICE_UID,
+      updatedAt: pastTimestamp(),
+    })
+  );
+
+  // Admin merge-updating githubRepo preserves active publication fields
+  await assertSucceeds(
+    ref.set(
+      {
+        githubRepo: "Axl-Tx0/malvinas-pro-service",
+        updatedBy: ADMIN_UID,
+        updatedAt: pastTimestamp(),
+      },
+      { merge: true }
+    )
+  );
+
+  // Admin cannot set non-HTTPS publishedUrl
+  await assertFails(
+    ref.set(
+      {
+        githubRepo: "Axl-Tx0/malvinas-pro-service",
+        publishedUrl: "http://insecure.example.com/app.apk",
+        updatedBy: ADMIN_UID,
+        updatedAt: pastTimestamp(),
+      },
+      { merge: true }
+    )
+  );
+
+  // Admin can clear/deactivate notice
+  await assertSucceeds(
+    ref.set(
+      {
+        githubRepo: "Axl-Tx0/malvinas-pro-service",
+        publishedActive: false,
+        isMandatory: false,
+        updatedBy: ADMIN_UID,
+        updatedAt: pastTimestamp(),
+      },
+      { merge: true }
+    )
+  );
+});
+
+
 

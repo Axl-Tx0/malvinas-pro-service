@@ -9,7 +9,9 @@ import com.example.data.model.AdminPinInboxItem
 import com.example.data.model.AuthorizedUser
 import com.example.data.model.PinChallenge
 import com.example.util.AccessControlConfig
+import com.example.util.GitHubReleaseUpdater
 import com.example.util.PasswordHasher
+import com.example.util.RemoteUpdatesConfig
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -18,6 +20,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -828,23 +831,35 @@ class AccessControlRepository(
     }
   }
 
-  fun observeGitHubUpdateRepo(): Flow<String> = flow {
+  fun observeUpdatesConfig(): Flow<RemoteUpdatesConfig> = flow {
     val docRef = db.collection(APP_CONFIG_COLLECTION).document(UPDATES_DOC_ID)
     emitAll(
       docRef
         .snapshots()
         .map { snapshot ->
-          val remote =
-            if (snapshot.exists()) {
-              snapshot.getString("githubRepo").orEmpty().trim()
-            } else {
-              ""
-            }
-          remote.ifBlank { com.example.util.GitHubReleaseUpdater.DEFAULT_GITHUB_REPO }
+          if (!snapshot.exists()) {
+            RemoteUpdatesConfig()
+          } else {
+            val remoteRepo = snapshot.getString("githubRepo").orEmpty().trim()
+            RemoteUpdatesConfig(
+              githubRepo = remoteRepo.ifBlank { GitHubReleaseUpdater.DEFAULT_GITHUB_REPO },
+              publishedActive = snapshot.getBoolean("publishedActive") ?: false,
+              publishedVersion = snapshot.getString("publishedVersion").orEmpty().trim(),
+              publishedVersionCode = snapshot.getLong("publishedVersionCode") ?: 0L,
+              publishedTitle = snapshot.getString("publishedTitle").orEmpty().trim(),
+              publishedNotes = snapshot.getString("publishedNotes").orEmpty().trim(),
+              publishedUrl = snapshot.getString("publishedUrl").orEmpty().trim(),
+              isMandatory = snapshot.getBoolean("isMandatory") ?: false,
+              publishedAtMillis = snapshot.getLong("publishedAtMillis") ?: 0L,
+            )
+          }
         }
-        .catch { emit(com.example.util.GitHubReleaseUpdater.DEFAULT_GITHUB_REPO) }
+        .catch { emit(RemoteUpdatesConfig()) }
     )
   }
+
+  fun observeGitHubUpdateRepo(): Flow<String> =
+    observeUpdatesConfig().map { it.githubRepo }
 
   suspend fun saveGitHubUpdateRepo(rawRepo: String): Result<Unit> {
     val uid = requireCurrentUid()
@@ -853,7 +868,7 @@ class AccessControlRepository(
       if (trimmed.isEmpty()) {
         ""
       } else {
-        com.example.util.GitHubReleaseUpdater.normalizeRepoSlug(trimmed)
+        GitHubReleaseUpdater.normalizeRepoSlug(trimmed)
           ?: return Result.failure(
             IllegalArgumentException(
               "Formato inválido. Usá usuario/repositorio o pegá la URL de tu repo en GitHub."
@@ -868,7 +883,113 @@ class AccessControlRepository(
             "githubRepo" to normalized,
             "updatedBy" to uid,
             "updatedAt" to FieldValue.serverTimestamp(),
+          ),
+          SetOptions.merge(),
+        )
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun publishAppUpdate(
+    githubRepo: String,
+    version: String,
+    versionCode: Long,
+    title: String,
+    notes: String,
+    downloadUrl: String,
+    isMandatory: Boolean,
+  ): Result<Unit> {
+    val uid = requireCurrentUid()
+    val normalizedRepo =
+      if (githubRepo.isBlank()) {
+        ""
+      } else {
+        GitHubReleaseUpdater.normalizeRepoSlug(githubRepo)
+          ?: return Result.failure(
+            IllegalArgumentException("Repositorio de GitHub inválido.")
           )
+      }
+
+    val cleanVersion = version.trim().take(32)
+    val safeVersionCode = versionCode.coerceIn(0L, 1_000_000_000L)
+    if (cleanVersion.isBlank() && safeVersionCode <= 0L) {
+      return Result.failure(
+        IllegalArgumentException("Ingresá una versión (ej: v1.0.9) o número de compilación.")
+      )
+    }
+
+    val cleanUrl = downloadUrl.trim()
+    if (cleanUrl.isNotEmpty()) {
+      if (cleanUrl.length > 300 || !GitHubReleaseUpdater.isValidHttpsUrl(cleanUrl)) {
+        return Result.failure(
+          IllegalArgumentException("El enlace de descarga debe empezar con https:// y ser válido.")
+        )
+      }
+    } else if (normalizedRepo.isBlank()) {
+      return Result.failure(
+        IllegalArgumentException(
+          "Configurá tu repositorio de GitHub o pegá un enlace https:// para descargar."
+        )
+      )
+    }
+
+    val defaultTitle =
+      if (cleanVersion.isNotBlank()) "Malvinas Pro Service $cleanVersion"
+      else "Malvinas Pro Service (Compilación $safeVersionCode)"
+    val cleanTitle = title.trim().ifBlank { defaultTitle }.take(80)
+    val cleanNotes = notes.trim().take(600)
+
+    val docRef = db.collection(APP_CONFIG_COLLECTION).document(UPDATES_DOC_ID)
+    return try {
+      docRef
+        .set(
+          mapOf(
+            "githubRepo" to normalizedRepo,
+            "publishedActive" to true,
+            "publishedVersion" to cleanVersion,
+            "publishedVersionCode" to safeVersionCode,
+            "publishedTitle" to cleanTitle,
+            "publishedNotes" to cleanNotes,
+            "publishedUrl" to cleanUrl,
+            "isMandatory" to isMandatory,
+            "publishedAtMillis" to System.currentTimeMillis(),
+            "updatedBy" to uid,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          ),
+          SetOptions.merge(),
+        )
+        .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.WRITE, docRef.path, auth)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun clearPublishedAppUpdate(githubRepo: String): Result<Unit> {
+    val uid = requireCurrentUid()
+    val normalizedRepo =
+      if (githubRepo.isBlank()) "" else GitHubReleaseUpdater.normalizeRepoSlug(githubRepo).orEmpty()
+    val docRef = db.collection(APP_CONFIG_COLLECTION).document(UPDATES_DOC_ID)
+    return try {
+      docRef
+        .set(
+          mapOf(
+            "githubRepo" to normalizedRepo,
+            "publishedActive" to false,
+            "isMandatory" to false,
+            "updatedBy" to uid,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          ),
+          SetOptions.merge(),
         )
         .await()
       Result.success(Unit)

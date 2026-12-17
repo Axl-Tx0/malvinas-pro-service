@@ -48,6 +48,30 @@ sealed interface GitHubUpdateUiState {
   data class Error(val message: String) : GitHubUpdateUiState
 }
 
+data class RemoteUpdatesConfig(
+  val githubRepo: String = GitHubReleaseUpdater.DEFAULT_GITHUB_REPO,
+  val publishedActive: Boolean = false,
+  val publishedVersion: String = "",
+  val publishedVersionCode: Long = 0L,
+  val publishedTitle: String = "",
+  val publishedNotes: String = "",
+  val publishedUrl: String = "",
+  val isMandatory: Boolean = false,
+  val publishedAtMillis: Long = 0L,
+)
+
+data class EffectiveAppUpdate(
+  val tagOrVersion: String,
+  val versionCode: Long,
+  val title: String,
+  val notes: String,
+  val downloadUrl: String,
+  val isDirectApk: Boolean,
+  val apkSizeBytes: Long,
+  val isMandatory: Boolean,
+  val sourceLabel: String,
+)
+
 object GitHubReleaseUpdater {
   const val DEFAULT_GITHUB_REPO = "Axl-Tx0/malvinas-pro-service"
   private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
@@ -108,6 +132,105 @@ object GitHubReleaseUpdater {
     } catch (_: Exception) {
       false
     }
+  }
+
+  /**
+   * Validates that an Admin-published external download URL uses HTTPS and has a valid host.
+   */
+  fun isValidHttpsUrl(rawUrl: String?): Boolean {
+    if (rawUrl.isNullOrBlank()) return false
+    val trimmed = rawUrl.trim()
+    if (trimmed.any { it.isWhitespace() }) return false
+    return try {
+      val parsed = URI(trimmed)
+      val scheme = parsed.scheme?.lowercase(Locale.US)
+      val host = parsed.host?.lowercase(Locale.US)
+      scheme == "https" && !host.isNullOrBlank()
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun resolveEffectiveUpdate(
+    installedVersionName: String,
+    installedVersionCode: Long,
+    updatesConfig: RemoteUpdatesConfig,
+    githubState: GitHubUpdateUiState,
+  ): EffectiveAppUpdate? {
+    val githubAvailable = (githubState as? GitHubUpdateUiState.UpdateAvailable)?.release
+    val normalizedRepo = normalizeRepoSlug(updatesConfig.githubRepo)
+
+    val adminNewerByName =
+      updatesConfig.publishedVersion.isNotBlank() &&
+        compareVersions(updatesConfig.publishedVersion, installedVersionName) > 0
+    val adminNewerByCode =
+      updatesConfig.publishedVersionCode > 0L &&
+        updatesConfig.publishedVersionCode > installedVersionCode
+    val adminHasUpdate = updatesConfig.publishedActive && (adminNewerByName || adminNewerByCode)
+
+    if (githubAvailable == null && !adminHasUpdate) return null
+
+    if (adminHasUpdate) {
+      val preferGithubUrl =
+        githubAvailable != null &&
+          (updatesConfig.publishedVersion.isBlank() ||
+            compareVersions(githubAvailable.tagName, updatesConfig.publishedVersion) >= 0)
+      val fallbackRepoUrl = normalizedRepo?.let { "https://github.com/$it/releases/latest" }.orEmpty()
+      val chosenUrl =
+        when {
+          isValidHttpsUrl(updatesConfig.publishedUrl) -> updatesConfig.publishedUrl.trim()
+          preferGithubUrl && githubAvailable != null -> githubAvailable.bestOpenUrl
+          githubAvailable != null -> githubAvailable.bestOpenUrl
+          else -> fallbackRepoUrl
+        }
+      if (!isValidHttpsUrl(chosenUrl)) return null
+
+      val tag =
+        when {
+          githubAvailable != null &&
+            updatesConfig.publishedVersion.isNotBlank() &&
+            compareVersions(githubAvailable.tagName, updatesConfig.publishedVersion) > 0 ->
+            githubAvailable.tagName
+          updatesConfig.publishedVersion.isNotBlank() -> updatesConfig.publishedVersion.trim()
+          githubAvailable != null -> githubAvailable.tagName
+          updatesConfig.publishedVersionCode > 0L -> "Compilación ${updatesConfig.publishedVersionCode}"
+          else -> "Nueva versión"
+        }
+
+      val title =
+        updatesConfig.publishedTitle.trim().ifBlank {
+          githubAvailable?.releaseName?.takeIf { it.isNotBlank() } ?: "Malvinas Pro Service $tag"
+        }
+      val notes =
+        updatesConfig.publishedNotes.trim().ifBlank { githubAvailable?.notes.orEmpty() }
+
+      return EffectiveAppUpdate(
+        tagOrVersion = tag,
+        versionCode = updatesConfig.publishedVersionCode,
+        title = title,
+        notes = notes,
+        downloadUrl = chosenUrl,
+        isDirectApk =
+          chosenUrl.endsWith(".apk", ignoreCase = true) ||
+            (preferGithubUrl && githubAvailable?.apkDownloadUrl == chosenUrl),
+        apkSizeBytes = if (preferGithubUrl) githubAvailable?.apkSizeBytes ?: 0L else 0L,
+        isMandatory = updatesConfig.isMandatory,
+        sourceLabel = if (githubAvailable != null) "GitHub Releases + Admin" else "Publicado por Admin",
+      )
+    }
+
+    val release = githubAvailable ?: return null
+    return EffectiveAppUpdate(
+      tagOrVersion = release.tagName,
+      versionCode = 0L,
+      title = release.releaseName,
+      notes = release.notes,
+      downloadUrl = release.bestOpenUrl,
+      isDirectApk = release.apkDownloadUrl != null,
+      apkSizeBytes = release.apkSizeBytes,
+      isMandatory = false,
+      sourceLabel = "GitHub Releases",
+    )
   }
 
   /**
@@ -445,8 +568,18 @@ object GitHubReleaseUpdater {
 
   fun openTrustedUrl(context: Context, url: String): Boolean {
     if (!isTrustedGitHubUrl(url)) return false
+    return launchHttpsIntent(context, url)
+  }
+
+  fun openUpdateUrl(context: Context, url: String): Boolean {
+    if (!isValidHttpsUrl(url)) return false
+    return launchHttpsIntent(context, url)
+  }
+
+  private fun launchHttpsIntent(context: Context, url: String): Boolean {
     val intent =
-      Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+      Intent(Intent.ACTION_VIEW, Uri.parse(url.trim())).apply {
+        addCategory(Intent.CATEGORY_BROWSABLE)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
     return try {

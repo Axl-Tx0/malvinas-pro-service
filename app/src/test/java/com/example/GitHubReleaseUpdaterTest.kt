@@ -1,8 +1,12 @@
 package com.example
 
+import com.example.util.GitHubReleaseInfo
 import com.example.util.GitHubReleaseUpdater
+import com.example.util.GitHubUpdateUiState
+import com.example.util.RemoteUpdatesConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,5 +73,89 @@ class GitHubReleaseUpdaterTest {
     assertTrue(GitHubReleaseUpdater.compareVersions("2.0", "1.9.9") > 0)
     assertEquals(0, GitHubReleaseUpdater.compareVersions("v1.0.0", "1.0"))
     assertTrue(GitHubReleaseUpdater.compareVersions("v1.0.0", "1.1.0") < 0)
+  }
+
+  @Test
+  fun isValidHttpsUrl_enforcesHttpsAndRejectsUnsafeSchemes() {
+    assertTrue(GitHubReleaseUpdater.isValidHttpsUrl("https://github.com/Axl-Tx0/malvinas-pro-service/releases/latest"))
+    assertTrue(GitHubReleaseUpdater.isValidHttpsUrl("https://example.com/app.apk"))
+    assertFalse(GitHubReleaseUpdater.isValidHttpsUrl("http://example.com/app.apk"))
+    assertFalse(GitHubReleaseUpdater.isValidHttpsUrl("javascript:alert(1)"))
+    assertFalse(GitHubReleaseUpdater.isValidHttpsUrl("https://invalid url with spaces.com"))
+    assertFalse(GitHubReleaseUpdater.isValidHttpsUrl(""))
+  }
+
+  @Test
+  fun resolveEffectiveUpdate_combinesAdminPublishedNoticesAndGitHubReleases() {
+    // 1. Admin publishes mandatory update by versionCode even when versionName matches
+    val byCode =
+      GitHubReleaseUpdater.resolveEffectiveUpdate(
+        installedVersionName = "1.0",
+        installedVersionCode = 1L,
+        updatesConfig =
+          RemoteUpdatesConfig(
+            githubRepo = "Axl-Tx0/malvinas-pro-service",
+            publishedActive = true,
+            publishedVersion = "v1.0",
+            publishedVersionCode = 2L,
+            publishedTitle = "Actualización importante",
+            publishedNotes = "Guía interactiva lista",
+            isMandatory = true,
+          ),
+        githubState = GitHubUpdateUiState.Idle,
+      )
+    assertNotNull(byCode)
+    assertTrue(byCode!!.isMandatory)
+    assertEquals("https://github.com/Axl-Tx0/malvinas-pro-service/releases/latest", byCode.downloadUrl)
+    assertEquals("Guía interactiva lista", byCode.notes)
+
+    // 2. Once user installs versionCode 2 (and versionName >= v1.0), prompt stops appearing
+    val alreadyInstalled =
+      GitHubReleaseUpdater.resolveEffectiveUpdate(
+        installedVersionName = "1.0",
+        installedVersionCode = 2L,
+        updatesConfig =
+          RemoteUpdatesConfig(
+            githubRepo = "Axl-Tx0/malvinas-pro-service",
+            publishedActive = true,
+            publishedVersion = "v1.0",
+            publishedVersionCode = 2L,
+            isMandatory = true,
+          ),
+        githubState = GitHubUpdateUiState.Idle,
+      )
+    assertNull(alreadyInstalled)
+
+    // 3. Admin notice merges direct APK URL & size from detected GitHub Release
+    val githubRelease =
+      GitHubReleaseInfo(
+        tagName = "v1.0.9",
+        releaseName = "Malvinas Pro Service v1.0.9",
+        notes = "Notas GitHub",
+        publishedAt = "2026-12-17",
+        htmlUrl = "https://github.com/Axl-Tx0/malvinas-pro-service/releases/tag/v1.0.9",
+        apkDownloadUrl = "https://github.com/Axl-Tx0/malvinas-pro-service/releases/download/v1.0.9/MalvinasProService-v1.0.9.apk",
+        apkFileName = "MalvinasProService-v1.0.9.apk",
+        apkSizeBytes = 15_000_000L,
+      )
+    val merged =
+      GitHubReleaseUpdater.resolveEffectiveUpdate(
+        installedVersionName = "1.0.8",
+        installedVersionCode = 1000008L,
+        updatesConfig =
+          RemoteUpdatesConfig(
+            githubRepo = "Axl-Tx0/malvinas-pro-service",
+            publishedActive = true,
+            publishedVersion = "v1.0.9",
+            publishedNotes = "Con guía para cuentas nuevas",
+            isMandatory = true,
+          ),
+        githubState = GitHubUpdateUiState.UpdateAvailable("1.0.8", githubRelease),
+      )
+    assertNotNull(merged)
+    assertTrue(merged!!.isDirectApk)
+    assertTrue(merged.isMandatory)
+    assertEquals(githubRelease.apkDownloadUrl, merged.downloadUrl)
+    assertEquals("Con guía para cuentas nuevas", merged.notes)
   }
 }

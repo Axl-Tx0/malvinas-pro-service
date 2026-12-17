@@ -684,7 +684,11 @@ service cloud.firestore {
         ) || (
           configId == 'updates' &&
           incoming().keys().hasAll(['githubRepo', 'updatedBy', 'updatedAt']) &&
-          incoming().keys().hasOnly(['githubRepo', 'updatedBy', 'updatedAt']) &&
+          incoming().keys().hasOnly([
+            'githubRepo', 'publishedActive', 'publishedVersion', 'publishedVersionCode',
+            'publishedTitle', 'publishedNotes', 'publishedUrl', 'isMandatory',
+            'publishedAtMillis', 'updatedBy', 'updatedAt'
+          ]) &&
           incoming().githubRepo is string &&
           incoming().githubRepo.size() <= 120 &&
           (
@@ -694,6 +698,34 @@ service cloud.firestore {
               !incoming().githubRepo.matches('.*\\.\\..*')
             )
           ) &&
+          (!('publishedActive' in incoming()) || incoming().publishedActive is bool) &&
+          (!('publishedVersion' in incoming()) || (
+            incoming().publishedVersion is string &&
+            incoming().publishedVersion.size() <= 32
+          )) &&
+          (!('publishedVersionCode' in incoming()) || (
+            incoming().publishedVersionCode is int &&
+            incoming().publishedVersionCode >= 0 &&
+            incoming().publishedVersionCode <= 1000000000
+          )) &&
+          (!('publishedTitle' in incoming()) || (
+            incoming().publishedTitle is string &&
+            incoming().publishedTitle.size() <= 80
+          )) &&
+          (!('publishedNotes' in incoming()) || (
+            incoming().publishedNotes is string &&
+            incoming().publishedNotes.size() <= 600
+          )) &&
+          (!('publishedUrl' in incoming()) || (
+            incoming().publishedUrl is string &&
+            incoming().publishedUrl.size() <= 300 &&
+            (incoming().publishedUrl == '' || incoming().publishedUrl.matches('^https://.+'))
+          )) &&
+          (!('isMandatory' in incoming()) || incoming().isMandatory is bool) &&
+          (!('publishedAtMillis' in incoming()) || (
+            incoming().publishedAtMillis is int &&
+            incoming().publishedAtMillis >= 0
+          )) &&
           incoming().updatedBy == request.auth.uid &&
           incoming().updatedAt is timestamp &&
           incoming().updatedAt <= request.time
