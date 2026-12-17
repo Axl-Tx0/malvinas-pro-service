@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Add
@@ -121,6 +122,7 @@ fun SettingsScreen(
   isAdmin: Boolean = false,
   onOpenUserAccessManager: () -> Unit = {},
   onOpenServicePlansManager: () -> Unit = {},
+  onOpenOnboardingGuide: () -> Unit = {},
   onNotifyMessage: (String) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -338,6 +340,28 @@ fun SettingsScreen(
 
     item(key = "settings_app_lock", contentType = "settings_card") {
       AppLockSettingsCard(onNotify = onNotifyMessage)
+    }
+
+    item(key = "settings_onboarding_guide", contentType = "settings_card") {
+      SettingsSectionCard(
+        icon = Icons.AutoMirrored.Filled.HelpOutline,
+        title = "Guía interactiva de botones",
+        subtitle = "Repasá paso a paso para qué sirve cada pestaña y botón principal de la aplicación.",
+      ) {
+        OutlinedButton(
+          onClick = onOpenOnboardingGuide,
+          modifier = Modifier.fillMaxWidth().testTag("settings_open_onboarding_guide_button"),
+          shape = RoundedCornerShape(12.dp),
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Ver guía paso a paso")
+        }
+      }
     }
 
     item(key = "settings_business", contentType = "settings_card") {

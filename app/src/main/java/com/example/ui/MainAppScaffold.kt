@@ -73,6 +73,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,8 +82,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -112,10 +117,14 @@ import com.example.notifications.VpnNotificationManager
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountAndNotificationDialog
 import com.example.ui.components.AlbicelesteRibbonStripe
+import com.example.ui.components.AppOnboardingGuideOverlay
 import com.example.ui.components.BulkPriceUpdateDialog
 import com.example.ui.components.ClientPaymentHistoryDialog
 import com.example.ui.components.GroupBroadcastDialog
+import com.example.ui.components.GuideTargetKeys
 import com.example.ui.components.MonthSelectorBar
+import com.example.ui.components.OnboardingGuideSteps
+import com.example.ui.components.OnboardingGuideStore
 import com.example.ui.components.PaymentDetailsDialog
 import com.example.ui.components.PaymentDetailsTarget
 import com.example.ui.components.PaymentPromiseSheet
@@ -639,6 +648,16 @@ fun MainAppScaffold(
   var bulkPricePreselectedIds by remember { mutableStateOf(emptySet<String>()) }
   var showRecurringExpensesDialog by remember { mutableStateOf(false) }
 
+  val currentAuthEmail = Firebase.auth.currentUser?.email
+  val guideSteps = OnboardingGuideSteps.all
+  val guideTargetBounds = remember { mutableStateMapOf<String, Rect>() }
+  var showOnboardingGuide by
+    remember(currentUserId, currentAuthEmail) {
+      mutableStateOf(!OnboardingGuideStore.hasCompletedGuide(context, currentUserId, currentAuthEmail))
+    }
+  var onboardingStepIndex by
+    remember(currentUserId, currentAuthEmail) { mutableIntStateOf(0) }
+
   val summary = (dashboardUi as? UiState.Success)?.data?.summary
   val vpnDueBadgeCount = (summary?.vpnDueSoonCount ?: 0) + (summary?.vpnPromiseDueTodayCount ?: 0)
   val resellerDueBadgeCount = summary?.resellerDueSoonCount ?: 0
@@ -648,6 +667,17 @@ fun MainAppScaffold(
       popUpTo(navController.graph.findStartDestination().id) { saveState = true }
       launchSingleTop = true
       restoreState = true
+    }
+  }
+
+  val isDashboardReady = dashboardUi is UiState.Success
+  LaunchedEffect(showOnboardingGuide, onboardingStepIndex, isDashboardReady) {
+    if (showOnboardingGuide && isDashboardReady) {
+      val targetRoute =
+        guideSteps.getOrNull(onboardingStepIndex)?.route ?: ROUTE_OVERVIEW
+      if (currentRoute != targetRoute) {
+        navigateToTab(targetRoute)
+      }
     }
   }
 
@@ -691,7 +721,11 @@ fun MainAppScaffold(
             actions = {
               IconButton(
                 onClick = { showAccountDialog = true },
-                modifier = Modifier.testTag("account_menu_button"),
+                modifier =
+                  Modifier.testTag("account_menu_button")
+                    .onGloballyPositioned { coords ->
+                      guideTargetBounds[GuideTargetKeys.ACCOUNT_MENU] = coords.boundsInRoot()
+                    },
               ) {
                 if (isAdmin && pendingAdminPins.isNotEmpty()) {
                   BadgedBox(badge = { Badge { Text("${pendingAdminPins.size}") } }) {
@@ -746,7 +780,11 @@ fun MainAppScaffold(
                   }
                 },
                 label = { Text(tab.label) },
-                modifier = Modifier.testTag("nav_tab_${tab.route}"),
+                modifier =
+                  Modifier.testTag("nav_tab_${tab.route}")
+                    .onGloballyPositioned { coords ->
+                      guideTargetBounds["guide_tab_${tab.route}"] = coords.boundsInRoot()
+                    },
               )
             }
           }
@@ -776,7 +814,11 @@ fun MainAppScaffold(
             text = { Text(currentTab.fabLabel) },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.testTag("main_fab_${currentRoute}"),
+            modifier =
+              Modifier.testTag("main_fab_${currentRoute}")
+                .onGloballyPositioned { coords ->
+                  guideTargetBounds[GuideTargetKeys.FAB_CREATE] = coords.boundsInRoot()
+                },
           )
         }
       },
@@ -811,6 +853,10 @@ fun MainAppScaffold(
                   }
                 },
                 label = { Text(tab.label) },
+                modifier =
+                  Modifier.onGloballyPositioned { coords ->
+                    guideTargetBounds["guide_tab_${tab.route}"] = coords.boundsInRoot()
+                  },
               )
             }
           }
@@ -1217,6 +1263,10 @@ fun MainAppScaffold(
                         plansManagerInitialTarget = ServicePlan.TARGET_CLIENT
                         showPlansManager = true
                       },
+                      onOpenOnboardingGuide = {
+                        onboardingStepIndex = 0
+                        showOnboardingGuide = true
+                      },
                       onNotifyMessage = viewModel::notifyMessage,
                     )
                   }
@@ -1226,6 +1276,34 @@ fun MainAppScaffold(
           }
         }
       }
+    }
+
+    if (showOnboardingGuide && isDashboardReady) {
+      AppOnboardingGuideOverlay(
+        steps = guideSteps,
+        currentStepIndex = onboardingStepIndex,
+        targetBounds = guideTargetBounds,
+        userEmail = currentAuthEmail,
+        onPrevious = {
+          if (onboardingStepIndex > 0) {
+            onboardingStepIndex--
+          }
+        },
+        onAcceptNext = {
+          if (onboardingStepIndex < guideSteps.lastIndex) {
+            onboardingStepIndex++
+          } else {
+            OnboardingGuideStore.markGuideCompleted(context, currentUserId, currentAuthEmail)
+            showOnboardingGuide = false
+            navigateToTab(ROUTE_OVERVIEW)
+          }
+        },
+        onSkip = {
+          OnboardingGuideStore.markGuideCompleted(context, currentUserId, currentAuthEmail)
+          showOnboardingGuide = false
+          navigateToTab(ROUTE_OVERVIEW)
+        },
+      )
     }
   }
 
@@ -1765,6 +1843,7 @@ fun MainAppScaffold(
 
   val availableGitHubUpdate = githubUpdateState as? GitHubUpdateUiState.UpdateAvailable
   if (
+    !showOnboardingGuide &&
     availableGitHubUpdate != null &&
     dismissedGitHubTag != availableGitHubUpdate.release.tagName
   ) {

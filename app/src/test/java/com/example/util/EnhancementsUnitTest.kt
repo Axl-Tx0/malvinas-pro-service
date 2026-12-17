@@ -876,4 +876,36 @@ class EnhancementsUnitTest {
     assertTrue(resellerSummary.contains("Sofía"))
     assertTrue(resellerSummary.contains("malvinas.pro.mp"))
   }
+
+  @Test
+  fun onboardingGuide_tracksPerEmailKeysAndCoversAllAppSections() {
+    val key1 =
+      com.example.ui.components.OnboardingGuideStore.buildAccountKey(
+        uid = "uid-1",
+        email = "Nuevo1@Correo.com",
+      )
+    val key1SameCase =
+      com.example.ui.components.OnboardingGuideStore.buildAccountKey(
+        uid = "uid-1",
+        email = "  nuevo1@correo.com ",
+      )
+    val key2DifferentEmail =
+      com.example.ui.components.OnboardingGuideStore.buildAccountKey(
+        uid = "uid-2",
+        email = "nuevo2@correo.com",
+      )
+
+    assertEquals(key1, key1SameCase)
+    assertFalse(key1 == key2DifferentEmail)
+
+    val steps = com.example.ui.components.OnboardingGuideSteps.all
+    assertEquals(7, steps.size)
+    assertTrue(steps.all { it.buttonName.isNotBlank() && it.summary.isNotBlank() && it.highlights.isNotEmpty() })
+    val routesCovered = steps.map { it.route }.toSet()
+    assertTrue(com.example.ui.ROUTE_OVERVIEW in routesCovered)
+    assertTrue(com.example.ui.ROUTE_VPN in routesCovered)
+    assertTrue(com.example.ui.ROUTE_RESELLERS in routesCovered)
+    assertTrue(com.example.ui.ROUTE_FINANCIAL_SUMMARY in routesCovered)
+    assertTrue(com.example.ui.ROUTE_SETTINGS in routesCovered)
+  }
 }
