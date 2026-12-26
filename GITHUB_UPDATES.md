@@ -20,3 +20,12 @@ GitHub Actions adjunta automáticamente el archivo `MalvinasProService-<version>
 2. Entrá a **Ajustes → Actualizaciones desde GitHub**.
 3. Pegá tu repositorio (`tu-usuario/malvinas-pro-service` o la URL de GitHub) y tocá **Guardar repositorio**.
 4. A partir de ese momento, tanto vos como todos los usuarios habilitados verán automáticamente cuando haya una nueva versión disponible en GitHub y podrán abrir la descarga desde la app.
+
+## 4. Actualizaciones sin desinstalar la versión anterior
+Para que Android instale cada actualización encima de la anterior conservando todos los datos y la sesión:
+- Se mantiene siempre el mismo `applicationId` (`com.aistudio.malvinaspro.kmpqrz`).
+- GitHub Actions usa siempre **`debug.keystore.base64`** (la misma firma de AI Studio registrada en `app/google-services.json`, SHA-1 `A0:28:46:68:CC:FB:EE:B5:A6:6E:B9:6B:60:68:DB:65:25:23:48:2C`) y verifica automáticamente la firma del APK antes de publicarlo.
+- Cada publicación incrementa automáticamente el `versionCode` por encima del último tag y del último Release en GitHub (y la compilación local pasó a `v1.0.1` / `versionCode 2`).
+
+> **Importante:** Si en algún teléfono quedó instalada una versión muy vieja firmada con *otra* clave distinta (por ejemplo, antes de usar `debug.keystore.base64` o con un `KEYSTORE_BASE64` distinto), Android exigirá desinstalar **una sola vez**. A partir de ahí, todas las actualizaciones se instalarán encima sin volver a desinstalar.
+
