@@ -157,16 +157,28 @@ object GitHubReleaseUpdater {
     updatesConfig: RemoteUpdatesConfig,
     githubState: GitHubUpdateUiState,
   ): EffectiveAppUpdate? {
-    val githubAvailable = (githubState as? GitHubUpdateUiState.UpdateAvailable)?.release
+    val githubAvailable =
+      (githubState as? GitHubUpdateUiState.UpdateAvailable)?.release?.takeIf {
+        compareVersions(it.tagName, installedVersionName) > 0
+      }
     val normalizedRepo = normalizeRepoSlug(updatesConfig.githubRepo)
 
-    val adminNewerByName =
-      updatesConfig.publishedVersion.isNotBlank() &&
-        compareVersions(updatesConfig.publishedVersion, installedVersionName) > 0
-    val adminNewerByCode =
-      updatesConfig.publishedVersionCode > 0L &&
-        updatesConfig.publishedVersionCode > installedVersionCode
-    val adminHasUpdate = updatesConfig.publishedActive && (adminNewerByName || adminNewerByCode)
+    val adminHasUpdate =
+      if (!updatesConfig.publishedActive) {
+        false
+      } else if (updatesConfig.publishedVersion.isNotBlank()) {
+        val versionCmp = compareVersions(updatesConfig.publishedVersion, installedVersionName)
+        when {
+          versionCmp > 0 -> true
+          versionCmp < 0 -> false
+          else ->
+            updatesConfig.publishedVersionCode > 0L &&
+              updatesConfig.publishedVersionCode > installedVersionCode
+        }
+      } else {
+        updatesConfig.publishedVersionCode > 0L &&
+          updatesConfig.publishedVersionCode > installedVersionCode
+      }
 
     if (githubAvailable == null && !adminHasUpdate) return null
 
@@ -241,8 +253,7 @@ object GitHubReleaseUpdater {
     val latestParts = parseVersionNumbers(latest)
     val installedParts = parseVersionNumbers(installed)
     if (latestParts.isEmpty() || installedParts.isEmpty()) {
-      return latest.trim().removePrefix("v").removePrefix("V")
-        .compareTo(installed.trim().removePrefix("v").removePrefix("V"))
+      return 0
     }
     val maxLen = maxOf(latestParts.size, installedParts.size)
     for (i in 0 until maxLen) {
@@ -253,12 +264,13 @@ object GitHubReleaseUpdater {
     return 0
   }
 
+  private val VERSION_CORE_REGEX = Regex("""\d+(?:\.\d+)*""")
+
   private fun parseVersionNumbers(raw: String): List<Int> {
-    val clean = raw.trim().removePrefix("v").removePrefix("V").substringBefore("-")
+    val clean = raw.trim()
     if (clean.isBlank()) return emptyList()
-    return clean.split('.').mapNotNull { part ->
-      part.takeWhile { it.isDigit() }.toIntOrNull()
-    }
+    val core = VERSION_CORE_REGEX.find(clean)?.value ?: return emptyList()
+    return core.split('.').mapNotNull { it.toIntOrNull() }
   }
 
   private val SAFE_TAG_REGEX = Regex("^[A-Za-z0-9._+\\-]{1,64}$")

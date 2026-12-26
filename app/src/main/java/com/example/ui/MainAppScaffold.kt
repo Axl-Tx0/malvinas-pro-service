@@ -276,7 +276,12 @@ fun MainAppScaffold(
   }
 
   // Installed app version, GitHub Releases & Admin live updates
-  val installedVersionInfo = remember(context) { AppUpdateHelper.getInstalledVersionInfo(context) }
+  var installedVersionInfo by
+    remember(context) { mutableStateOf(AppUpdateHelper.getInstalledVersionInfo(context)) }
+  val updatePrefs =
+    remember(context) {
+      context.getSharedPreferences("app_update_prefs", android.content.Context.MODE_PRIVATE)
+    }
   val accessControlRepo =
     remember(context) {
       val databaseId = context.getString(R.string.firestore_database_id)
@@ -314,7 +319,18 @@ fun MainAppScaffold(
   var isSavingGitHubRepo by remember { mutableStateOf(false) }
   var isPublishingUpdate by remember { mutableStateOf(false) }
   var lastGitHubCheckMillis by remember { mutableLongStateOf(0L) }
-  var dismissedUpdateKey by remember { mutableStateOf<String?>(null) }
+  var dismissedUpdateKey by
+    remember(updatePrefs) {
+      mutableStateOf(updatePrefs.getString("dismissed_update_key", null))
+    }
+
+  fun persistDismissedUpdateKey(key: String?) {
+    dismissedUpdateKey = key
+    updatePrefs.edit().apply {
+      if (key == null) remove("dismissed_update_key") else putString("dismissed_update_key", key)
+      apply()
+    }
+  }
 
   val effectiveUpdate =
     remember(installedVersionInfo, updatesConfig, githubUpdateState) {
@@ -354,6 +370,7 @@ fun MainAppScaffold(
   DisposableEffect(lifecycleOwner, githubRepo) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
+        installedVersionInfo = AppUpdateHelper.getInstalledVersionInfo(context)
         val elapsed = System.currentTimeMillis() - lastGitHubCheckMillis
         if (elapsed >= 5 * 60 * 1000L) {
           coroutineScope.launch { checkGitHubSilently(githubRepo) }
@@ -1288,7 +1305,7 @@ fun MainAppScaffold(
                             )
                           isPublishingUpdate = false
                           result.onSuccess {
-                            dismissedUpdateKey = null
+                            persistDismissedUpdateKey(null)
                             viewModel.notifyMessage(
                               "Actualización publicada: todos los usuarios verán el aviso para actualizar"
                             )
@@ -1959,7 +1976,7 @@ fun MainAppScaffold(
       installedVersion = installedVersionInfo,
       onUpdateNow = {
         if (!effectiveUpdate.isMandatory) {
-          dismissedUpdateKey = currentUpdatePromptKey
+          persistDismissedUpdateKey(currentUpdatePromptKey)
         }
         if (!GitHubReleaseUpdater.openUpdateUrl(context, effectiveUpdate.downloadUrl)) {
           viewModel.notifyMessage("No se pudo abrir la descarga de actualización")
@@ -1967,7 +1984,23 @@ fun MainAppScaffold(
       },
       onLater = {
         if (!effectiveUpdate.isMandatory) {
-          dismissedUpdateKey = currentUpdatePromptKey
+          persistDismissedUpdateKey(currentUpdatePromptKey)
+        }
+      },
+      canRetireAdminNotice = isAdmin && updatesConfig.publishedActive,
+      onRetireAdminNotice = {
+        coroutineScope.launch {
+          isPublishingUpdate = true
+          val result = accessControlRepo.clearPublishedAppUpdate(githubRepo)
+          isPublishingUpdate = false
+          result.onSuccess {
+            persistDismissedUpdateKey(null)
+            viewModel.notifyMessage("Aviso de actualización retirado")
+          }.onFailure { err ->
+            viewModel.notifyMessage(
+              err.localizedMessage ?: "No se pudo retirar el aviso"
+            )
+          }
         }
       },
     )

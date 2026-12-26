@@ -158,4 +158,52 @@ class GitHubReleaseUpdaterTest {
     assertEquals(githubRelease.apkDownloadUrl, merged.downloadUrl)
     assertEquals("Con guía para cuentas nuevas", merged.notes)
   }
+
+  @Test
+  fun resolveEffectiveUpdate_doesNotPromptWhenAlreadyUpdatedOrTagIsNonNumeric() {
+    // 1. Prefixed, suffixed, and non-numeric tags must not cause false-positive loops
+    assertEquals(0, GitHubReleaseUpdater.compareVersions("release-1.0.9", "1.0.9"))
+    assertEquals(0, GitHubReleaseUpdater.compareVersions("Malvinas v1.0.9", "1.0.9"))
+    assertEquals(0, GitHubReleaseUpdater.compareVersions("v1.0.9-debug", "1.0.9"))
+    assertEquals(0, GitHubReleaseUpdater.compareVersions("Actualizacion", "1.0.1"))
+    assertTrue(GitHubReleaseUpdater.compareVersions("release-1.0.10", "1.0.9") > 0)
+
+    // 2. Installed versionName strictly newer than Admin notice must suppress stale high versionCode
+    val staleAdminNotice =
+      GitHubReleaseUpdater.resolveEffectiveUpdate(
+        installedVersionName = "1.0.10",
+        installedVersionCode = 10L,
+        updatesConfig =
+          RemoteUpdatesConfig(
+            githubRepo = "Axl-Tx0/malvinas-pro-service",
+            publishedActive = true,
+            publishedVersion = "v1.0.9",
+            publishedVersionCode = 999_999L,
+            isMandatory = true,
+          ),
+        githubState = GitHubUpdateUiState.Idle,
+      )
+    assertNull(staleAdminNotice)
+
+    // 3. Stale GitHub UpdateAvailable state whose tag matches installedVersionName must be ignored
+    val sameTagRelease =
+      GitHubReleaseInfo(
+        tagName = "v1.0.10",
+        releaseName = "Malvinas Pro Service v1.0.10",
+        notes = "",
+        publishedAt = "2026-12-26",
+        htmlUrl = "https://github.com/Axl-Tx0/malvinas-pro-service/releases/tag/v1.0.10",
+        apkDownloadUrl = "https://github.com/Axl-Tx0/malvinas-pro-service/releases/download/v1.0.10/MalvinasProService-v1.0.10.apk",
+        apkFileName = "MalvinasProService-v1.0.10.apk",
+        apkSizeBytes = 15_000_000L,
+      )
+    val staleGithub =
+      GitHubReleaseUpdater.resolveEffectiveUpdate(
+        installedVersionName = "1.0.10",
+        installedVersionCode = 1000010L,
+        updatesConfig = RemoteUpdatesConfig(githubRepo = "Axl-Tx0/malvinas-pro-service"),
+        githubState = GitHubUpdateUiState.UpdateAvailable("1.0.9", sameTagRelease),
+      )
+    assertNull(staleGithub)
+  }
 }

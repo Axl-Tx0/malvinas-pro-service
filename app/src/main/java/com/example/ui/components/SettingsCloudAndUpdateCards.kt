@@ -654,6 +654,7 @@ fun AppUpdateSectionCard(
           OutlinedButton(
             onClick = {
               publishVersion = githubAvailableRelease.tagName
+              publishCodeText = ""
               publishTitle = githubAvailableRelease.releaseName
               publishNotes = githubAvailableRelease.notes
               publishUrl = githubAvailableRelease.bestOpenUrl
@@ -878,6 +879,8 @@ fun AppUpdatePromptDialog(
   installedVersion: InstalledAppVersionInfo,
   onUpdateNow: () -> Unit,
   onLater: () -> Unit,
+  canRetireAdminNotice: Boolean = false,
+  onRetireAdminNotice: () -> Unit = {},
 ) {
   val sizeLabel = GitHubReleaseUpdater.formatSizeMb(update.apkSizeBytes)
   AlertDialog(
@@ -918,6 +921,9 @@ fun AppUpdatePromptDialog(
             buildString {
               append("Instalada: v${installedVersion.versionName}")
               append(" (Comp. ${installedVersion.versionCode})")
+              append("\nDisponible: ${update.tagOrVersion}")
+              if (update.versionCode > 0L) append(" (Comp. ${update.versionCode})")
+              append(" · ${update.sourceLabel}")
               if (sizeLabel.isNotBlank()) append(" · APK $sizeLabel")
             },
           style = MaterialTheme.typography.bodySmall,
@@ -934,6 +940,20 @@ fun AppUpdatePromptDialog(
           style = MaterialTheme.typography.labelSmall,
           color = MaterialTheme.colorScheme.primary,
         )
+        if (canRetireAdminNotice) {
+          TextButton(
+            onClick = onRetireAdminNotice,
+            modifier = Modifier.testTag("dialog_retire_admin_update_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.DeleteOutline,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Retirar aviso (Admin)")
+          }
+        }
       }
     },
     confirmButton = {
