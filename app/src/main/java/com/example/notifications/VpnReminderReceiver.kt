@@ -19,6 +19,8 @@ class VpnReminderReceiver : BroadcastReceiver() {
     val vpnUsername = intent.getStringExtra(VpnNotificationManager.EXTRA_VPN_USERNAME) ?: ""
     val amountFormatted = intent.getStringExtra(VpnNotificationManager.EXTRA_AMOUNT_FORMATTED) ?: ""
     val countryCode = intent.getStringExtra(VpnNotificationManager.EXTRA_COUNTRY_CODE) ?: ""
+    val paymentSummary = intent.getStringExtra(VpnNotificationManager.EXTRA_PAYMENT_SUMMARY) ?: ""
+    val paymentFallbackSuffix = if (paymentSummary.isNotBlank()) "\n\n$paymentSummary" else ""
 
     when (alertType) {
       VpnNotificationManager.ALERT_TYPE_PROMISE -> {
@@ -27,7 +29,7 @@ class VpnReminderReceiver : BroadcastReceiver() {
         val promiseNote = intent.getStringExtra(VpnNotificationManager.EXTRA_PROMISE_NOTE) ?: ""
         val whatsAppMessage =
           intent.getStringExtra(VpnNotificationManager.EXTRA_WHATSAPP_MESSAGE)
-            ?: "Hola $clientName, te recordamos desde Malvinas Pro Service tu compromiso de pago ($promiseDate) por $amountFormatted de tu servicio (@$vpnUsername)."
+            ?: "Hola $clientName, te recordamos desde Malvinas Pro Service tu compromiso de pago ($promiseDate) por $amountFormatted de tu servicio (@$vpnUsername).$paymentFallbackSuffix"
 
         VpnNotificationManager.markPromiseNotified(context, vpnId, promiseMillis)
         VpnNotificationManager.showPaymentPromiseNotification(
@@ -41,6 +43,7 @@ class VpnReminderReceiver : BroadcastReceiver() {
           promiseNote = promiseNote,
           whatsAppMessage = whatsAppMessage,
           defaultCountryCode = countryCode,
+          paymentSummary = paymentSummary,
         )
       }
       VpnNotificationManager.ALERT_TYPE_RESELLER -> {
@@ -49,7 +52,7 @@ class VpnReminderReceiver : BroadcastReceiver() {
         val creditsCount = intent.getLongExtra(VpnNotificationManager.EXTRA_CREDITS_COUNT, 0L)
         val whatsAppMessage =
           intent.getStringExtra(VpnNotificationManager.EXTRA_WHATSAPP_MESSAGE)
-            ?: "Hola $clientName, te recordamos desde Malvinas Pro Service que tu ciclo de $creditsCount créditos vence el $expirationDate ($amountFormatted)."
+            ?: "Hola $clientName, te recordamos desde Malvinas Pro Service que tu ciclo de $creditsCount créditos vence el $expirationDate ($amountFormatted).$paymentFallbackSuffix"
 
         VpnNotificationManager.markResellerNotified(context, vpnId, expirationMillis)
         VpnNotificationManager.showResellerNotification(
@@ -62,13 +65,14 @@ class VpnReminderReceiver : BroadcastReceiver() {
           expirationDate = expirationDate,
           whatsAppMessage = whatsAppMessage,
           defaultCountryCode = countryCode,
+          paymentSummary = paymentSummary,
         )
       }
       else -> {
         val expirationDate = intent.getStringExtra(VpnNotificationManager.EXTRA_EXPIRATION_DATE) ?: ""
         val whatsAppMessage =
           intent.getStringExtra(VpnNotificationManager.EXTRA_WHATSAPP_MESSAGE)
-            ?: "Hola $clientName, te recordamos desde Malvinas Pro Service que tu servicio (@$vpnUsername) vence el $expirationDate ($amountFormatted)."
+            ?: "Hola $clientName, te recordamos desde Malvinas Pro Service que tu servicio (@$vpnUsername) vence el $expirationDate ($amountFormatted).$paymentFallbackSuffix"
 
         VpnNotificationManager.showNotification(
           context = context,
@@ -80,6 +84,7 @@ class VpnReminderReceiver : BroadcastReceiver() {
           expirationDate = expirationDate,
           whatsAppMessage = whatsAppMessage,
           defaultCountryCode = countryCode,
+          paymentSummary = paymentSummary,
         )
       }
     }

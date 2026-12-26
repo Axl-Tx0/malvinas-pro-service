@@ -39,6 +39,7 @@ object WhatsAppHelper {
   fun buildVpnReminderMessage(
     vpn: VpnAccount,
     settings: UserSettings = UserSettings(),
+    forceTomorrowLabel: Boolean = false,
   ): String {
     val daysLeft = Formatters.daysUntilLocalDay(vpn.expirationMillis)
     val dayAndMonth = Formatters.formatDayAndMonthFromMillis(vpn.expirationMillis)
@@ -52,6 +53,7 @@ object WhatsAppHelper {
     val dueDateText =
       when {
         vpn.expirationMillis <= 0L -> "Sin fecha"
+        forceTomorrowLabel -> "$dayAndMonth (vence mañana)"
         daysLeft < 0 -> "$dayAndMonth (vencido)"
         daysLeft == 0 -> "$dayAndMonth (vence hoy)"
         daysLeft == 1 -> "$dayAndMonth (vence mañana)"
@@ -90,7 +92,7 @@ object WhatsAppHelper {
           ),
       )
     val withPaymentMethod =
-      if (!template.contains("{datos_pago}") && paymentBlock.isNotBlank()) {
+      if (paymentBlock.isNotBlank() && !rendered.contains(paymentBlock)) {
         "$rendered\n\n$paymentBlock"
       } else {
         rendered
@@ -117,7 +119,29 @@ object WhatsAppHelper {
       }
     }
     if (lines.isEmpty()) return ""
-    return "💳 *Datos para transferir / pagar:*\n" + lines.joinToString("\n")
+    return "💳 *Datos de pago:*\n" + lines.joinToString("\n")
+  }
+
+  fun buildCompactPaymentSummary(settings: UserSettings): String {
+    val lines = buildList {
+      if (settings.paymentBankOrWallet.isNotBlank()) {
+        add("Medio: ${settings.paymentBankOrWallet.trim()}")
+      }
+      if (settings.paymentHolderName.isNotBlank()) {
+        add("Titular: ${settings.paymentHolderName.trim()}")
+      }
+      if (settings.paymentAlias.isNotBlank()) {
+        add("Alias: ${settings.paymentAlias.trim()}")
+      }
+      if (settings.paymentCbuCvu.isNotBlank()) {
+        add("CBU/CVU: ${settings.paymentCbuCvu.trim()}")
+      }
+      if (settings.paymentLink.isNotBlank()) {
+        add("Link: ${settings.paymentLink.trim()}")
+      }
+    }
+    if (lines.isEmpty()) return ""
+    return "Datos de pago:\n" + lines.joinToString("\n")
   }
 
   fun buildStandalonePaymentInfoMessage(
@@ -233,6 +257,7 @@ object WhatsAppHelper {
   fun buildResellerSummaryMessage(
     reseller: Reseller,
     settings: UserSettings = UserSettings(),
+    forceTomorrowLabel: Boolean = false,
   ): String {
     val businessName = settings.businessName.ifBlank { UserSettings.DEFAULT_BUSINESS_NAME }
     val unitPrice = Formatters.formatCurrency(reseller.pricePerCredit)
@@ -243,6 +268,7 @@ object WhatsAppHelper {
         val dateText = Formatters.formatDayAndMonthFromMillis(reseller.expirationMillis)
         val statusSuffix =
           when {
+            forceTomorrowLabel -> " (vence mañana)"
             daysLeft < 0 -> " (vencido)"
             daysLeft == 0 -> " (vence hoy)"
             daysLeft == 1 -> " (vence mañana)"

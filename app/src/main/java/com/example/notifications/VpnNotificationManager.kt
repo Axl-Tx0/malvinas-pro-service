@@ -36,6 +36,7 @@ internal data class CachedReminderRecord(
   val promiseNote: String = "",
   val whatsAppMessage: String = "",
   val countryCode: String = "",
+  val paymentSummary: String = "",
 )
 
 object VpnNotificationManager {
@@ -65,6 +66,7 @@ object VpnNotificationManager {
   const val EXTRA_CREDITS_COUNT = "extra_credits_count"
   const val EXTRA_WHATSAPP_MESSAGE = "extra_whatsapp_message"
   const val EXTRA_COUNTRY_CODE = "extra_country_code"
+  const val EXTRA_PAYMENT_SUMMARY = "extra_payment_summary"
 
   private const val PREFS_NAME = "vpn_reminder_prefs"
   private const val KEY_CACHED_ALARMS_JSON = "cached_alarms_json_v1"
@@ -329,8 +331,14 @@ object VpnNotificationManager {
         creditsCount = reseller.creditsCount,
         amountFormatted = Formatters.formatCurrency(reseller.computedTotal),
         dateText = Formatters.formatDate(reseller.expirationMillis),
-        whatsAppMessage = WhatsAppHelper.buildResellerSummaryMessage(reseller, settings),
+        whatsAppMessage =
+          WhatsAppHelper.buildResellerSummaryMessage(
+            reseller = reseller,
+            settings = settings,
+            forceTomorrowLabel = true,
+          ),
         countryCode = settings.defaultCountryCode,
+        paymentSummary = WhatsAppHelper.buildCompactPaymentSummary(settings),
       )
     val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val pendingIntent = buildPendingIntentFromRecord(context, record)
@@ -416,8 +424,14 @@ object VpnNotificationManager {
         vpnUsername = account.vpnUsername,
         amountFormatted = Formatters.formatCurrency(account.amountToCharge),
         dateText = Formatters.formatDate(account.expirationMillis),
-        whatsAppMessage = WhatsAppHelper.buildVpnReminderMessage(account, settings),
+        whatsAppMessage =
+          WhatsAppHelper.buildVpnReminderMessage(
+            vpn = account,
+            settings = settings,
+            forceTomorrowLabel = true,
+          ),
         countryCode = settings.defaultCountryCode,
+        paymentSummary = WhatsAppHelper.buildCompactPaymentSummary(settings),
       )
     val pendingIntent = buildPendingIntentFromRecord(context, record)
     val effectiveTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
@@ -481,6 +495,7 @@ object VpnNotificationManager {
         promiseNote = account.paymentPromiseNote,
         whatsAppMessage = WhatsAppHelper.buildVpnReminderMessage(account, settings),
         countryCode = settings.defaultCountryCode,
+        paymentSummary = WhatsAppHelper.buildCompactPaymentSummary(settings),
       )
     val pendingIntent = buildPendingIntentFromRecord(context, record)
     val effectiveTrigger = if (triggerAtMillis <= now) now + 5_000L else triggerAtMillis
@@ -551,6 +566,7 @@ object VpnNotificationManager {
     expirationDate: String,
     whatsAppMessage: String,
     defaultCountryCode: String = "",
+    paymentSummary: String = "",
   ) {
     ensureChannel(context)
     if (!hasNotificationPermission(context)) return
@@ -577,16 +593,25 @@ object VpnNotificationManager {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
+    val paymentHint = buildOneLinePaymentHint(paymentSummary)
+    val compactText =
+      if (paymentHint.isNotBlank()) {
+        "Vence $expirationDate · $amountFormatted · $paymentHint"
+      } else {
+        "Cuenta @$vpnUsername vence el $expirationDate · Cobrar $amountFormatted"
+      }
+    val paymentSection = if (paymentSummary.isNotBlank()) "\n\n$paymentSummary" else ""
     val builder =
       NotificationCompat.Builder(context, CHANNEL_ID)
         .setSmallIcon(R.mipmap.ic_launcher)
         .setContentTitle("Cliente vence mañana: $clientName")
-        .setContentText("Cuenta @$vpnUsername vence el $expirationDate · Cobrar $amountFormatted")
+        .setContentText(compactText)
         .setStyle(
           NotificationCompat.BigTextStyle()
             .bigText(
               "El servicio de $clientName (@$vpnUsername) vence el $expirationDate (en 1 día). " +
-                "Monto a cobrar: $amountFormatted. Tocá 'Avisar por WhatsApp' para enviarle el recordatorio."
+                "Monto a cobrar: $amountFormatted.$paymentSection\n\n" +
+                "Tocá 'Avisar por WhatsApp' para enviarle el recordatorio con tus datos de pago."
             )
         )
         .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -612,6 +637,7 @@ object VpnNotificationManager {
     promiseNote: String,
     whatsAppMessage: String,
     defaultCountryCode: String = "",
+    paymentSummary: String = "",
   ) {
     ensureChannel(context)
     if (!hasNotificationPermission(context)) return
@@ -639,15 +665,23 @@ object VpnNotificationManager {
       )
 
     val noteSuffix = if (promiseNote.isNotBlank()) " Nota: \"$promiseNote\"." else ""
+    val paymentHint = buildOneLinePaymentHint(paymentSummary)
+    val compactText =
+      if (paymentHint.isNotBlank()) {
+        "Prometió pagar $amountFormatted hoy ($promiseDate) · $paymentHint"
+      } else {
+        "Prometió pagar $amountFormatted hoy ($promiseDate) · @$vpnUsername"
+      }
+    val paymentSection = if (paymentSummary.isNotBlank()) "\n\n$paymentSummary" else ""
     val builder =
       NotificationCompat.Builder(context, PROMISE_CHANNEL_ID)
         .setSmallIcon(R.mipmap.ic_launcher)
         .setContentTitle("Promesa de pago hoy: $clientName")
-        .setContentText("Prometió pagar $amountFormatted hoy ($promiseDate) · @$vpnUsername")
+        .setContentText(compactText)
         .setStyle(
           NotificationCompat.BigTextStyle()
             .bigText(
-              "$clientName (@$vpnUsername) tiene promesa de pago para hoy ($promiseDate) por $amountFormatted.$noteSuffix " +
+              "$clientName (@$vpnUsername) tiene promesa de pago para hoy ($promiseDate) por $amountFormatted.$noteSuffix$paymentSection\n\n" +
                 "Tocá 'Avisar por WhatsApp' o abrí la app para registrar el cobro."
             )
         )
@@ -673,6 +707,7 @@ object VpnNotificationManager {
     expirationDate: String,
     whatsAppMessage: String,
     defaultCountryCode: String = "",
+    paymentSummary: String = "",
   ) {
     ensureChannel(context)
     if (!hasNotificationPermission(context)) return
@@ -699,16 +734,25 @@ object VpnNotificationManager {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
+    val paymentHint = buildOneLinePaymentHint(paymentSummary)
+    val compactText =
+      if (paymentHint.isNotBlank()) {
+        "$creditsCount créditos · $amountFormatted · $paymentHint"
+      } else {
+        "$creditsCount créditos · Cobrar $amountFormatted ($expirationDate)"
+      }
+    val paymentSection = if (paymentSummary.isNotBlank()) "\n\n$paymentSummary" else ""
     val builder =
       NotificationCompat.Builder(context, RESELLER_CHANNEL_ID)
         .setSmallIcon(R.mipmap.ic_launcher)
         .setContentTitle("Revendedor vence mañana: $resellerName")
-        .setContentText("$creditsCount créditos · Cobrar $amountFormatted ($expirationDate)")
+        .setContentText(compactText)
         .setStyle(
           NotificationCompat.BigTextStyle()
             .bigText(
               "El ciclo de 30 días de $resellerName ($creditsCount créditos) vence el $expirationDate. " +
-                "Total a cobrar: $amountFormatted. Tocá 'Avisar por WhatsApp' para enviarle el resumen."
+                "Total a cobrar: $amountFormatted.$paymentSection\n\n" +
+                "Tocá 'Avisar por WhatsApp' para enviarle el resumen con tus datos de pago."
             )
         )
         .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -795,8 +839,14 @@ object VpnNotificationManager {
       vpnUsername = demoAccount.vpnUsername,
       amountFormatted = amountStr,
       expirationDate = dateStr,
-      whatsAppMessage = WhatsAppHelper.buildVpnReminderMessage(demoAccount, settings),
+      whatsAppMessage =
+        WhatsAppHelper.buildVpnReminderMessage(
+          vpn = demoAccount,
+          settings = settings,
+          forceTomorrowLabel = true,
+        ),
       defaultCountryCode = settings.defaultCountryCode,
+      paymentSummary = WhatsAppHelper.buildCompactPaymentSummary(settings),
     )
   }
 
@@ -838,6 +888,7 @@ object VpnNotificationManager {
       putExtra(EXTRA_AMOUNT_FORMATTED, record.amountFormatted)
       putExtra(EXTRA_WHATSAPP_MESSAGE, record.whatsAppMessage)
       putExtra(EXTRA_COUNTRY_CODE, record.countryCode)
+      putExtra(EXTRA_PAYMENT_SUMMARY, record.paymentSummary)
     }
     return PendingIntent.getBroadcast(
       context,
@@ -900,7 +951,8 @@ object VpnNotificationManager {
         append(escapeCacheField(rec.dateText)).append('\t')
         append(escapeCacheField(rec.promiseNote)).append('\t')
         append(escapeCacheField(rec.whatsAppMessage)).append('\t')
-        append(escapeCacheField(rec.countryCode))
+        append(escapeCacheField(rec.countryCode)).append('\t')
+        append(escapeCacheField(rec.paymentSummary))
       }
     }
   }
@@ -937,6 +989,7 @@ object VpnNotificationManager {
             promiseNote = unescapeCacheField(parts[11]),
             whatsAppMessage = unescapeCacheField(parts[12]),
             countryCode = unescapeCacheField(parts[13]),
+            paymentSummary = if (parts.size >= 15) unescapeCacheField(parts[14]) else "",
           )
         )
       }
@@ -1003,6 +1056,21 @@ object VpnNotificationManager {
         set(Calendar.MILLISECOND, 0)
       }
     return cal.timeInMillis
+  }
+
+  internal fun buildOneLinePaymentHint(paymentSummary: String): String {
+    if (paymentSummary.isBlank()) return ""
+    val detailLines =
+      paymentSummary
+        .lines()
+        .map { it.trim() }
+        .filter { it.isNotBlank() && !it.startsWith("Datos de pago", ignoreCase = true) }
+    if (detailLines.isEmpty()) return ""
+    val preferred =
+      detailLines.firstOrNull { it.startsWith("Alias:", ignoreCase = true) }
+        ?: detailLines.firstOrNull { it.startsWith("CBU/CVU:", ignoreCase = true) }
+        ?: detailLines.first()
+    return "Datos de pago · $preferred"
   }
 
   internal fun computeOnDayTriggerMillis(

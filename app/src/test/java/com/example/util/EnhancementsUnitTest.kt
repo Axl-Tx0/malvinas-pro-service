@@ -908,4 +908,111 @@ class EnhancementsUnitTest {
     assertTrue(com.example.ui.ROUTE_FINANCIAL_SUMMARY in routesCovered)
     assertTrue(com.example.ui.ROUTE_SETTINGS in routesCovered)
   }
+
+  @Test
+  fun tomorrowReminder_includesDatosDePagoAndBackwardCompatibleCache() {
+    val tenDaysAhead = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 10)
+    val vpn =
+      com.example.data.model.VpnAccount(
+        id = "vpn-10",
+        clientName = "Andrés",
+        vpnUsername = "andres003",
+        planName = "Plan Mensual",
+        amountToCharge = 8000.0,
+        expirationMillis = tenDaysAhead,
+      )
+    val reseller =
+      com.example.data.model.Reseller(
+        id = "res-10",
+        name = "Lucía",
+        creditsCount = 15L,
+        pricePerCredit = 2000.0,
+        expirationMillis = tenDaysAhead,
+      )
+    val settings =
+      UserSettings(
+        paymentBankOrWallet = "Naranja X",
+        paymentHolderName = "Axel Del Valle",
+        paymentAlias = "cele2706.NX",
+        paymentCbuCvu = "4530000800012345678901",
+        paymentLink = "https://link.ejemplo/pago",
+      )
+
+    val vpnMsg =
+      WhatsAppHelper.buildVpnReminderMessage(
+        vpn = vpn,
+        settings = settings,
+        forceTomorrowLabel = true,
+      )
+    assertTrue(vpnMsg.contains("(vence mañana)"))
+    assertTrue(vpnMsg.contains("Datos de pago:"))
+    assertTrue(vpnMsg.contains("Naranja X"))
+    assertTrue(vpnMsg.contains("Axel Del Valle"))
+    assertTrue(vpnMsg.contains("cele2706.NX"))
+    assertTrue(vpnMsg.contains("4530000800012345678901"))
+    assertTrue(vpnMsg.contains("https://link.ejemplo/pago"))
+
+    val customTemplateMsg =
+      WhatsAppHelper.buildVpnReminderMessage(
+        vpn = vpn,
+        settings =
+          settings.copy(
+            whatsappVpnTemplate = "Hola {nombre}, vence {vencimiento}. Monto {monto}",
+          ),
+        forceTomorrowLabel = true,
+      )
+    assertTrue(customTemplateMsg.contains("(vence mañana)"))
+    assertTrue(customTemplateMsg.contains("Datos de pago:"))
+    assertTrue(customTemplateMsg.contains("cele2706.NX"))
+
+    val resellerMsg =
+      WhatsAppHelper.buildResellerSummaryMessage(
+        reseller = reseller,
+        settings = settings,
+        forceTomorrowLabel = true,
+      )
+    assertTrue(resellerMsg.contains("(vence mañana)"))
+    assertTrue(resellerMsg.contains("Datos de pago:"))
+    assertTrue(resellerMsg.contains("cele2706.NX"))
+
+    val compactSummary = WhatsAppHelper.buildCompactPaymentSummary(settings)
+    assertTrue(compactSummary.startsWith("Datos de pago:\n"))
+    assertTrue(compactSummary.contains("Alias: cele2706.NX"))
+    assertTrue(compactSummary.contains("CBU/CVU: 4530000800012345678901"))
+    assertEquals("", WhatsAppHelper.buildCompactPaymentSummary(UserSettings()))
+    assertEquals(
+      "Datos de pago · Alias: cele2706.NX",
+      com.example.notifications.VpnNotificationManager.buildOneLinePaymentHint(compactSummary),
+    )
+
+    val record =
+      com.example.notifications.CachedReminderRecord(
+        key = "exp:vpn-10",
+        alertType = com.example.notifications.VpnNotificationManager.ALERT_TYPE_EXPIRATION,
+        itemId = "vpn-10",
+        triggerAtMillis = 1000L,
+        expirationOrTargetMillis = 2000L,
+        clientName = "Andrés",
+        clientPhone = "5493854129672",
+        vpnUsername = "andres003",
+        amountFormatted = "$8.000",
+        dateText = "14/01/2027",
+        whatsAppMessage = vpnMsg,
+        countryCode = "549",
+        paymentSummary = compactSummary,
+      )
+    val serialized =
+      com.example.notifications.VpnNotificationManager.serializeCachedReminders(listOf(record))
+    val parsed = com.example.notifications.VpnNotificationManager.parseCachedReminders(serialized)
+    assertEquals(1, parsed.size)
+    assertEquals(compactSummary, parsed.first().paymentSummary)
+
+    // Legacy 14-field record (no paymentSummary column) remains parseable
+    val legacyLine =
+      "v1\nexp:old\texpiration\told\t1000\t2000\tCliente\t549\tuser\t0\t$5.000\t01/01/2027\t\tHola\t549"
+    val parsedLegacy =
+      com.example.notifications.VpnNotificationManager.parseCachedReminders(legacyLine)
+    assertEquals(1, parsedLegacy.size)
+    assertEquals("", parsedLegacy.first().paymentSummary)
+  }
 }
