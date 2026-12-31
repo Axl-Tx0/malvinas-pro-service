@@ -121,11 +121,11 @@ fun TransactionEditorSheet(
       modifier =
         Modifier.fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .padding(horizontal = 20.dp)
+          .padding(horizontal = 14.dp)
           .navigationBarsPadding()
           .imePadding()
-          .padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+          .padding(bottom = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -134,31 +134,35 @@ fun TransactionEditorSheet(
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.AccountBalanceWallet,
             contentDescription = null,
             tint = ArgCelesteBright,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(20.dp),
           )
           Text(
             text = if (existing == null) "Nuevo movimiento" else "Editar movimiento",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
           )
         }
-        IconButton(onClick = onDismiss) {
+        IconButton(
+          onClick = onDismiss,
+          modifier = Modifier.size(34.dp),
+        ) {
           Icon(
             imageVector = Icons.Filled.Close,
             contentDescription = "Cerrar",
             tint = ArgCelesteBright,
+            modifier = Modifier.size(20.dp),
           )
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         MalvinasGoldPillChip(
           label = "Ingreso (+)",
           selected = txType == TransactionType.INCOME,
@@ -171,6 +175,7 @@ fun TransactionEditorSheet(
           selectedContainerColor = EmeraldContainerDark,
           selectedBorderColor = EmeraldIncome,
           selectedContentColor = Color(0xFFD2F9E6),
+          minHeight = 34.dp,
           modifier = Modifier.weight(1f).testTag("tx_type_income"),
         )
         MalvinasGoldPillChip(
@@ -185,84 +190,90 @@ fun TransactionEditorSheet(
           selectedContainerColor = CoralContainerDark,
           selectedBorderColor = CoralExpense,
           selectedContentColor = Color(0xFFFFD6DC),
+          minHeight = 34.dp,
           modifier = Modifier.weight(1f).testTag("tx_type_expense"),
         )
       }
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = title,
         onValueChange = {
           title = it.take(100)
           validationError = null
         },
-        label = { Text("Concepto o descripción") },
-        placeholder = { Text("Ej. Pago cliente Juan / Servidor VPS") },
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("tx_title_input"),
+        placeholder = "Concepto o descripción (Ej. Pago Juan)",
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("tx_title_input"),
       )
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = amountText,
         onValueChange = {
           amountText = it.replace(",", ".")
           validationError = null
         },
-        label = { Text("Monto ($)") },
+        placeholder = "Monto ($)",
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("tx_amount_input"),
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("tx_amount_input"),
       )
 
       Text(
         text = "Categoría",
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = DarkTextSecondary,
       )
       FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         categoryOptions.forEach { option ->
           MalvinasGoldPillChip(
             label = option,
             selected = category == option,
             onClick = { category = option },
+            horizontalPadding = 10.dp,
+            verticalPadding = 4.dp,
+            minHeight = 29.dp,
           )
         }
       }
 
-      OutlinedTextField(
+      Text(
+        text = "Fecha",
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = DarkTextSecondary,
+      )
+      MalvinasCompactTextField(
         value = Formatters.formatDate(dateMillis),
         onValueChange = {},
         readOnly = true,
-        label = { Text("Fecha") },
-        trailingIcon = {
-          IconButton(onClick = { showDatePicker = true }) {
+        minHeight = 39.dp,
+        onClickWhenReadOnly = { showDatePicker = true },
+        trailingContent = {
+          IconButton(
+            onClick = { showDatePicker = true },
+            modifier = Modifier.size(28.dp),
+          ) {
             Icon(
               Icons.Filled.CalendarMonth,
               contentDescription = "Elegir fecha",
               tint = ArgCelesteBright,
+              modifier = Modifier.size(18.dp),
             )
           }
         },
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
       )
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = notes,
         onValueChange = { notes = it.take(300) },
-        label = { Text("Notas (opcional)") },
+        placeholder = "Notas (opcional)",
+        singleLine = false,
         maxLines = 2,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        minHeight = 46.dp,
       )
 
       if (validationError != null) {
@@ -274,12 +285,13 @@ fun TransactionEditorSheet(
       }
 
       Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         MalvinasOutlinedCyanButton(
           text = "Cancelar",
           onClick = onDismiss,
+          minHeight = 42.dp,
           modifier = Modifier.weight(1f),
         )
         MalvinasCyanButton(
@@ -292,6 +304,7 @@ fun TransactionEditorSheet(
               else -> onSave(profile, txType, title.trim(), category, amount, dateMillis, notes.trim())
             }
           },
+          minHeight = 42.dp,
           modifier = Modifier.weight(1f).testTag("tx_save_button"),
         )
       }
@@ -374,11 +387,11 @@ fun VpnEditorSheet(
       modifier =
         Modifier.fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .padding(horizontal = 20.dp)
+          .padding(horizontal = 14.dp)
           .navigationBarsPadding()
           .imePadding()
-          .padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+          .padding(bottom = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -387,71 +400,66 @@ fun VpnEditorSheet(
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.PersonAddAlt1,
             contentDescription = null,
             tint = ArgCelesteBright,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(22.dp),
           )
           Text(
             text = if (existing == null) "Nuevo cliente" else "Editar cliente",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
           )
         }
-        IconButton(onClick = onDismiss) {
+        IconButton(
+          onClick = onDismiss,
+          modifier = Modifier.size(34.dp),
+        ) {
           Icon(
             imageVector = Icons.Filled.Close,
             contentDescription = "Cerrar",
             tint = DarkTextPrimary,
+            modifier = Modifier.size(20.dp),
           )
         }
       }
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = clientName,
         onValueChange = {
           clientName = it.take(80)
           validationError = null
         },
-        label = { Text("Nombre del cliente") },
-        placeholder = { Text("Ej. Sofía Ruiz") },
-        leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("vpn_client_name_input"),
+        placeholder = "Nombre del cliente",
+        leadingIcon = Icons.Filled.Person,
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("vpn_client_name_input"),
       )
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = clientPhone,
         onValueChange = { clientPhone = it.take(30) },
-        label = { Text("WhatsApp / Teléfono (opcional)") },
-        placeholder = { Text("Ej. +5491155551234") },
-        leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+        placeholder = "WhatsApp / Teléfono (opcional)",
+        leadingIcon = Icons.Filled.Phone,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("vpn_phone_input"),
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("vpn_phone_input"),
       )
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = vpnUsername,
         onValueChange = {
           vpnUsername = it.take(60)
           validationError = null
         },
-        label = { Text("Usuario o cuenta del cliente") },
-        placeholder = { Text("Ej. sofia_01") },
-        leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) },
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("vpn_username_input"),
+        placeholder = "Usuario o cuenta del cliente",
+        leadingIcon = Icons.Filled.Layers,
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("vpn_username_input"),
       )
 
       Text(
@@ -462,7 +470,7 @@ fun VpnEditorSheet(
       )
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         val defaultIndStr =
           VpnAccount.DEFAULT_INDIVIDUAL_FEE.toBigDecimal().stripTrailingZeros().toPlainString()
@@ -478,13 +486,13 @@ fun VpnEditorSheet(
               amountText = defaultIndStr
             }
           },
-          shape = RoundedCornerShape(12.dp),
+          shape = RoundedCornerShape(10.dp),
           color = if (isIndividual) ArgSolContainerDark else ArgNightBg,
           border = BorderStroke(1.dp, if (isIndividual) ArgSolBorder else ArgNightBorder),
-          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vpn_segment_individual"),
+          modifier = Modifier.weight(1f).height(36.dp).testTag("vpn_segment_individual"),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
           ) {
@@ -492,9 +500,9 @@ fun VpnEditorSheet(
               imageVector = Icons.Filled.Person,
               contentDescription = null,
               tint = if (isIndividual) ArgSolGold else ArgCelesteBright,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(16.dp),
             )
-            Spacer(modifier = Modifier.size(6.dp))
+            Spacer(modifier = Modifier.size(5.dp))
             Text(
               text = "Individual · $8.000",
               style = MaterialTheme.typography.labelMedium,
@@ -513,13 +521,13 @@ fun VpnEditorSheet(
               amountText = defaultGrpStr
             }
           },
-          shape = RoundedCornerShape(12.dp),
+          shape = RoundedCornerShape(10.dp),
           color = if (isGroup) ArgSolContainerDark else ArgNightBg,
           border = BorderStroke(1.dp, if (isGroup) ArgSolBorder else ArgNightBorder),
-          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vpn_segment_group"),
+          modifier = Modifier.weight(1f).height(36.dp).testTag("vpn_segment_group"),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
           ) {
@@ -527,9 +535,9 @@ fun VpnEditorSheet(
               imageVector = Icons.Filled.Groups,
               contentDescription = null,
               tint = if (isGroup) ArgSolGold else ArgCelesteBright,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(16.dp),
             )
-            Spacer(modifier = Modifier.size(6.dp))
+            Spacer(modifier = Modifier.size(5.dp))
             Text(
               text = "Grupo · $4.000",
               style = MaterialTheme.typography.labelMedium,
@@ -557,17 +565,19 @@ fun VpnEditorSheet(
         )
         TextButton(
           onClick = onManagePlans,
-          modifier = Modifier.testTag("vpn_editor_manage_plans_button"),
+          contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+          modifier = Modifier.height(28.dp).testTag("vpn_editor_manage_plans_button"),
         ) {
           Text(
             text = if (clientPlans.isEmpty()) "+ Crear planes" else "Gestionar",
+            style = MaterialTheme.typography.labelMedium,
             color = ArgCelesteBright,
             fontWeight = FontWeight.SemiBold,
           )
         }
       }
       if (clientPlans.isNotEmpty()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
           clientPlans.forEach { plan ->
             val matches = planName.equals(plan.name, ignoreCase = true)
             Surface(
@@ -582,30 +592,30 @@ fun VpnEditorSheet(
                   )
                 validationError = null
               },
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(10.dp),
               color = Color(0xFF041427),
               border = BorderStroke(1.dp, if (matches) ArgCelesteBright else ArgNightBorder),
-              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("vpn_plan_chip_${plan.id}"),
+              modifier = Modifier.fillMaxWidth().heightIn(min = 36.dp).testTag("vpn_plan_chip_${plan.id}"),
             ) {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  horizontalArrangement = Arrangement.spacedBy(7.dp),
                   modifier = Modifier.weight(1f),
                 ) {
                   Icon(
                     imageVector = Icons.Filled.LocalOffer,
                     contentDescription = null,
                     tint = ArgCelesteBright,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                   )
                   Text(
                     text = "${plan.name} · ${Formatters.formatCurrency(plan.price)} (${plan.durationDays}d)",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodySmall,
                     color = DarkTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -616,7 +626,7 @@ fun VpnEditorSheet(
                     imageVector = Icons.Filled.Check,
                     contentDescription = null,
                     tint = ArgCelesteBright,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                   )
                 }
               }
@@ -625,90 +635,111 @@ fun VpnEditorSheet(
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-          value = amountText,
-          onValueChange = {
-            amountText = it.replace(",", ".")
-            validationError = null
-          },
-          label = { Text("Monto a cobrar ($)") },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.weight(1f).testTag("vpn_amount_input"),
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.weight(0.95f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Monto a cobrar ($)",
+            style = MaterialTheme.typography.labelSmall,
+            color = DarkTextSecondary,
+          )
+          MalvinasCompactTextField(
+            value = amountText,
+            onValueChange = {
+              amountText = it.replace(",", ".")
+              validationError = null
+            },
+            placeholder = "8000",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            minHeight = 38.dp,
+            modifier = Modifier.testTag("vpn_amount_input"),
+          )
+        }
+        Column(modifier = Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Servicio / Plan",
+            style = MaterialTheme.typography.labelSmall,
+            color = DarkTextSecondary,
+          )
+          MalvinasCompactTextField(
+            value = planName,
+            onValueChange = { planName = it.take(60) },
+            placeholder = "Plan Mensual",
+            minHeight = 38.dp,
+          )
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "Fecha de vencimiento",
+          style = MaterialTheme.typography.labelSmall,
+          color = DarkTextSecondary,
         )
-        OutlinedTextField(
-          value = planName,
-          onValueChange = { planName = it.take(60) },
-          label = { Text("Servicio / Plan") },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.weight(1f),
+        MalvinasCompactTextField(
+          value = Formatters.formatDate(expirationMillis),
+          onValueChange = {},
+          readOnly = true,
+          minHeight = 38.dp,
+          onClickWhenReadOnly = { showDatePicker = true },
+          trailingContent = {
+            IconButton(
+              onClick = { showDatePicker = true },
+              modifier = Modifier.size(28.dp),
+            ) {
+              Icon(
+                Icons.Filled.CalendarMonth,
+                contentDescription = "Elegir vencimiento",
+                tint = ArgCelesteBright,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          },
         )
       }
 
-      OutlinedTextField(
-        value = Formatters.formatDate(expirationMillis),
-        onValueChange = {},
-        readOnly = true,
-        label = { Text("Fecha de vencimiento") },
-        trailingIcon = {
-          IconButton(onClick = { showDatePicker = true }) {
-            Icon(
-              Icons.Filled.CalendarMonth,
-              contentDescription = "Elegir vencimiento",
-              tint = ArgCelesteBright,
-            )
-          }
-        },
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
-      )
-
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         MalvinasGoldPillChip(
           label = "Mañana",
           selected = Formatters.daysUntilLocalDay(expirationMillis) == 1,
           onClick = { expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 1) },
+          minHeight = 30.dp,
           modifier = Modifier.weight(1f),
         )
         MalvinasGoldPillChip(
           label = "+7 días",
           selected = Formatters.daysUntilLocalDay(expirationMillis) == 7,
           onClick = { expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 7) },
+          minHeight = 30.dp,
           modifier = Modifier.weight(1f),
         )
         MalvinasGoldPillChip(
           label = "+30 días",
           selected = Formatters.daysUntilLocalDay(expirationMillis) == 30,
           onClick = { expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 30) },
+          minHeight = 30.dp,
           modifier = Modifier.weight(1f),
         )
       }
 
       Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(11.dp),
         color = Color(0xFF041427),
         border = BorderStroke(1.dp, ArgNightBorder),
       ) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
               Text(
                 "Notificar 1 día antes",
                 style = MaterialTheme.typography.titleSmall,
@@ -716,8 +747,8 @@ fun VpnEditorSheet(
                 color = DarkTextPrimary,
               )
               Text(
-                "Recibirás un recordatorio automático el día previo al vencimiento",
-                style = MaterialTheme.typography.bodySmall,
+                "Recibirás un recordatorio el día previo al vencimiento.",
+                style = MaterialTheme.typography.labelSmall,
                 color = DarkTextSecondary,
               )
             }
@@ -761,7 +792,7 @@ fun VpnEditorSheet(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+              Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
                   "Promesa de pago",
                   style = MaterialTheme.typography.titleSmall,
@@ -769,8 +800,8 @@ fun VpnEditorSheet(
                   color = DarkTextPrimary,
                 )
                 Text(
-                  "Te avisamos exactamente el día acordado para cobrar",
-                  style = MaterialTheme.typography.bodySmall,
+                  "Te avisamos el día acordado para cobrar.",
+                  style = MaterialTheme.typography.labelSmall,
                   color = DarkTextSecondary,
                 )
               }
@@ -783,33 +814,31 @@ fun VpnEditorSheet(
             }
 
             if (hasPaymentPromise) {
-              OutlinedTextField(
+              MalvinasCompactTextField(
                 value = Formatters.formatDate(promiseMillis),
                 onValueChange = {},
                 readOnly = true,
-                label = { Text("Fecha prometida") },
-                trailingIcon = {
-                  IconButton(onClick = { showPromiseDatePicker = true }) {
+                minHeight = 36.dp,
+                onClickWhenReadOnly = { showPromiseDatePicker = true },
+                trailingContent = {
+                  IconButton(
+                    onClick = { showPromiseDatePicker = true },
+                    modifier = Modifier.size(26.dp),
+                  ) {
                     Icon(
                       Icons.Filled.CalendarMonth,
                       contentDescription = "Elegir fecha de promesa",
                       tint = ArgCelesteBright,
+                      modifier = Modifier.size(16.dp),
                     )
                   }
                 },
-                shape = MalvinasStyles.FieldShape,
-                colors = MalvinasStyles.textFieldColors(),
-                modifier = Modifier.fillMaxWidth(),
               )
-              OutlinedTextField(
+              MalvinasCompactTextField(
                 value = promiseNote,
                 onValueChange = { promiseNote = it.take(160) },
-                label = { Text("Nota de promesa (opcional)") },
-                placeholder = { Text("Ej. Paga el 20 al mediodía") },
-                singleLine = true,
-                shape = MalvinasStyles.FieldShape,
-                colors = MalvinasStyles.textFieldColors(),
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = "Nota de promesa (Ej. Paga el 20 al mediodía)",
+                minHeight = 36.dp,
               )
             }
           }
@@ -818,7 +847,7 @@ fun VpnEditorSheet(
 
       Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Text(
           text = "Etiqueta rápida (opcional)",
@@ -828,7 +857,7 @@ fun VpnEditorSheet(
         )
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           VpnAccount.PRESET_TAGS.forEach { preset ->
             val selected = statusTag.equals(preset, ignoreCase = true)
@@ -836,30 +865,38 @@ fun VpnEditorSheet(
               label = preset,
               selected = selected,
               leadingIcon = Icons.Filled.Label,
+              minHeight = 29.dp,
+              horizontalPadding = 10.dp,
+              verticalPadding = 3.dp,
               onClick = { statusTag = if (selected) "" else preset },
               modifier = Modifier.testTag("vpn_tag_chip_${preset.lowercase().replace(' ', '_')}"),
             )
           }
         }
-        OutlinedTextField(
+        MalvinasCompactTextField(
           value = statusTag,
           onValueChange = { statusTag = it.take(40) },
-          label = { Text("Etiqueta personalizada") },
-          placeholder = { Text("Ej. VIP, Paga fin de mes, Prioridad") },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          trailingIcon = {
+          placeholder = "Etiqueta personalizada (Ej. VIP, Prioridad)",
+          minHeight = 37.dp,
+          trailingContent =
             if (statusTag.isNotEmpty()) {
-              IconButton(onClick = { statusTag = "" }) {
-                Icon(
-                  imageVector = Icons.Filled.Close,
-                  contentDescription = "Quitar etiqueta",
-                )
+              {
+                IconButton(
+                  onClick = { statusTag = "" },
+                  modifier = Modifier.size(26.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Quitar etiqueta",
+                    tint = DarkTextSecondary,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
               }
-            }
-          },
-          modifier = Modifier.fillMaxWidth().testTag("vpn_status_tag_input"),
+            } else {
+              null
+            },
+          modifier = Modifier.testTag("vpn_status_tag_input"),
         )
       }
 
@@ -883,43 +920,46 @@ fun VpnEditorSheet(
 
       Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        OutlinedTextField(
+        MalvinasCompactTextField(
           value = referredBy,
           onValueChange = { referredBy = it.take(80) },
-          label = { Text("Referido por (opcional)") },
-          placeholder = { Text("¿Quién lo recomendó? Ej. Juan Pérez") },
-          leadingIcon = {
-            Icon(
-              imageVector = Icons.Filled.PersonAddAlt1,
-              contentDescription = null,
-            )
-          },
-          trailingIcon = {
+          placeholder = "Referido por (opcional)",
+          leadingIcon = Icons.Filled.PersonAddAlt1,
+          minHeight = 37.dp,
+          trailingContent =
             if (referredBy.isNotEmpty()) {
-              IconButton(onClick = { referredBy = "" }) {
-                Icon(
-                  imageVector = Icons.Filled.Close,
-                  contentDescription = "Quitar referente",
-                )
+              {
+                IconButton(
+                  onClick = { referredBy = "" },
+                  modifier = Modifier.size(26.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Quitar referente",
+                    tint = DarkTextSecondary,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
               }
-            }
-          },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("vpn_referred_by_input"),
+            } else {
+              null
+            },
+          modifier = Modifier.testTag("vpn_referred_by_input"),
         )
         if (referrerSuggestions.isNotEmpty()) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             referrerSuggestions.forEach { candidate ->
               MalvinasGoldPillChip(
                 label = candidate.clientName,
                 selected = false,
+                minHeight = 29.dp,
+                horizontalPadding = 10.dp,
+                verticalPadding = 3.dp,
                 onClick = { referredBy = candidate.clientName },
                 modifier = Modifier.testTag("vpn_referrer_chip_${candidate.id}"),
               )
@@ -928,14 +968,13 @@ fun VpnEditorSheet(
         }
       }
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = notes,
         onValueChange = { notes = it.take(300) },
-        label = { Text("Notas (opcional)") },
+        placeholder = "Notas (opcional)",
+        singleLine = false,
         maxLines = 2,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        minHeight = 46.dp,
       )
 
       if (validationError != null) {
@@ -946,14 +985,14 @@ fun VpnEditorSheet(
         )
       }
 
-      Spacer(modifier = Modifier.height(2.dp))
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         MalvinasOutlinedCyanButton(
           text = "Cancelar",
           onClick = onDismiss,
+          minHeight = 42.dp,
           modifier = Modifier.weight(1f),
         )
         MalvinasCyanButton(
@@ -984,6 +1023,7 @@ fun VpnEditorSheet(
                 )
             }
           },
+          minHeight = 42.dp,
           modifier = Modifier.weight(1f).testTag("vpn_save_button"),
         )
       }

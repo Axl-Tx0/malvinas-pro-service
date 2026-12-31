@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,8 +21,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
@@ -768,143 +774,158 @@ fun MainAppScaffold(
       contentWindowInsets = WindowInsets(0, 0, 0, 0),
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       topBar = {
-        Column {
-          CenterAlignedTopAppBar(
-            title = {
-              Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                  painter = painterResource(id = R.drawable.malvinas_logo),
-                  contentDescription = "Logo Malvinas Pro Service",
-                  contentScale = ContentScale.Crop,
-                  modifier = Modifier.size(38.dp).clip(CircleShape),
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.Start) {
-                  Text(
-                    text = "Malvinas Pro Service",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = DarkTextPrimary,
-                  )
-                  Text(
-                    text = if (isAdmin) "Panel Admin" else "Gestión de clientes",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isAdmin) ArgSolGold else ArgCelesteBright,
-                  )
-                }
-              }
-            },
-            actions = {
-              IconButton(
-                onClick = { showAccountDialog = true },
-                modifier =
-                  Modifier.testTag("account_menu_button")
-                    .onGloballyPositioned { coords ->
-                      guideTargetBounds[GuideTargetKeys.ACCOUNT_MENU] = coords.boundsInRoot()
-                    },
-              ) {
-                if (isAdmin && pendingAdminPins.isNotEmpty()) {
-                  BadgedBox(
-                    badge = {
-                      Badge(containerColor = CoralBadgeRed, contentColor = Color.White) {
-                        Text("${pendingAdminPins.size}")
-                      }
+        Column(modifier = Modifier.background(NavChromeBg).statusBarsPadding()) {
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .height(50.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.malvinas_logo),
+              contentDescription = "Logo Malvinas Pro Service",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.size(34.dp).clip(CircleShape),
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+            Column(
+              modifier = Modifier.weight(1f),
+              horizontalAlignment = Alignment.Start,
+            ) {
+              Text(
+                text = "Malvinas Pro Service",
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 15.5.sp, lineHeight = 18.sp),
+                fontWeight = FontWeight.Bold,
+                color = DarkTextPrimary,
+                maxLines = 1,
+              )
+              Text(
+                text = if (isAdmin) "Panel Admin" else "Gestión de clientes",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                fontWeight = FontWeight.SemiBold,
+                color = if (isAdmin) ArgSolGold else ArgCelesteBright,
+                maxLines = 1,
+              )
+            }
+            IconButton(
+              onClick = { showAccountDialog = true },
+              modifier =
+                Modifier.size(38.dp)
+                  .testTag("account_menu_button")
+                  .onGloballyPositioned { coords ->
+                    guideTargetBounds[GuideTargetKeys.ACCOUNT_MENU] = coords.boundsInRoot()
+                  },
+            ) {
+              if (isAdmin && pendingAdminPins.isNotEmpty()) {
+                BadgedBox(
+                  badge = {
+                    Badge(containerColor = CoralBadgeRed, contentColor = Color.White) {
+                      Text("${pendingAdminPins.size}", fontSize = 9.sp)
                     }
-                  ) {
-                    Icon(
-                      imageVector = Icons.Filled.AccountCircle,
-                      contentDescription = "Cuenta, notificaciones y PINes pendientes",
-                      tint = DarkTextPrimary,
-                      modifier = Modifier.size(28.dp),
-                    )
                   }
-                } else {
+                ) {
                   Icon(
                     imageVector = Icons.Filled.AccountCircle,
-                    contentDescription = "Cuenta y notificaciones",
+                    contentDescription = "Cuenta, notificaciones y PINes pendientes",
                     tint = DarkTextPrimary,
-                    modifier = Modifier.size(28.dp),
+                    modifier = Modifier.size(26.dp),
                   )
                 }
+              } else {
+                Icon(
+                  imageVector = Icons.Filled.AccountCircle,
+                  contentDescription = "Cuenta y notificaciones",
+                  tint = DarkTextPrimary,
+                  modifier = Modifier.size(26.dp),
+                )
               }
-            },
-            colors =
-              TopAppBarDefaults.centerAlignedTopAppBarColors(
-                containerColor = NavChromeBg,
-              ),
-          )
-          CyanGlowDivider(height = 2.dp)
+            }
+          }
+          CyanGlowDivider(height = 1.5.dp)
         }
       },
       bottomBar = {
         if (!useRail) {
-          Column {
+          Column(modifier = Modifier.background(NavChromeBg).navigationBarsPadding()) {
             MalvinasSubtleDivider()
-            NavigationBar(
-              containerColor = NavChromeBg,
-              tonalElevation = 0.dp,
+            Row(
+              modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              val navColors =
-                NavigationBarItemDefaults.colors(
-                  selectedIconColor = Color(0xFFFFEE99),
-                  selectedTextColor = DarkTextPrimary,
-                  indicatorColor = ArgSolContainerDark,
-                  unselectedIconColor = DarkTextSecondary.copy(alpha = 0.9f),
-                  unselectedTextColor = DarkTextSecondary,
-                )
               mainTabs.forEach { tab ->
                 val selected = currentRoute == tab.route
-                NavigationBarItem(
-                  selected = selected,
-                  onClick = { navigateToTab(tab.route) },
-                  colors = navColors,
-                  icon = {
-                    val badgeCount =
-                      when (tab.route) {
-                        ROUTE_VPN -> vpnDueBadgeCount
-                        ROUTE_RESELLERS -> resellerDueBadgeCount
-                        else -> 0
-                      }
-                    if (badgeCount > 0) {
-                      BadgedBox(
-                        badge = {
-                          Badge(containerColor = CoralBadgeRed, contentColor = Color.White) {
-                            Text("$badgeCount")
-                          }
-                        }
-                      ) {
-                        Icon(
-                          imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                          contentDescription = tab.label,
-                        )
-                      }
-                    } else {
-                      Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.label,
-                      )
-                    }
-                  },
-                  label = {
-                    Text(
-                      text = tab.label,
-                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    )
-                  },
+                val badgeCount =
+                  when (tab.route) {
+                    ROUTE_VPN -> vpnDueBadgeCount
+                    ROUTE_RESELLERS -> resellerDueBadgeCount
+                    else -> 0
+                  }
+                Column(
                   modifier =
-                    Modifier.testTag("nav_tab_${tab.route}")
+                    Modifier.weight(1f)
+                      .fillMaxHeight()
+                      .clickable { navigateToTab(tab.route) }
+                      .testTag("nav_tab_${tab.route}")
                       .onGloballyPositioned { coords ->
                         guideTargetBounds["guide_tab_${tab.route}"] = coords.boundsInRoot()
                       },
-                )
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.Center,
+                ) {
+                  Box(
+                    modifier =
+                      Modifier.width(52.dp)
+                        .height(28.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (selected) ArgSolContainerDark else Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Icon(
+                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                      contentDescription = tab.label,
+                      tint =
+                        if (selected) Color(0xFFFFEE99)
+                        else DarkTextSecondary.copy(alpha = 0.9f),
+                      modifier = Modifier.size(20.dp),
+                    )
+                    if (badgeCount > 0) {
+                      Box(
+                        modifier =
+                          Modifier.align(Alignment.TopEnd)
+                            .offset(x = (-6).dp, y = (-1).dp)
+                            .size(15.dp)
+                            .background(CoralBadgeRed, CircleShape),
+                        contentAlignment = Alignment.Center,
+                      ) {
+                        Text(
+                          text = if (badgeCount > 99) "99+" else "$badgeCount",
+                          color = Color.White,
+                          fontSize = 8.5.sp,
+                          lineHeight = 9.sp,
+                          fontWeight = FontWeight.Bold,
+                          maxLines = 1,
+                        )
+                      }
+                    }
+                  }
+                  Spacer(modifier = Modifier.height(2.dp))
+                  Text(
+                    text = tab.label,
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) DarkTextPrimary else DarkTextSecondary,
+                    maxLines = 1,
+                  )
+                }
               }
             }
           }
         }
       },
       floatingActionButton = {
-        if (currentRoute != ROUTE_SETTINGS) {
+        if (useRail && currentRoute != ROUTE_SETTINGS) {
           ExtendedFloatingActionButton(
             onClick = {
               when (currentRoute) {
@@ -1050,7 +1071,7 @@ fun MainAppScaffold(
               modifier =
                 Modifier.fillMaxWidth()
                   .widthIn(max = 720.dp)
-                  .padding(horizontal = 16.dp, vertical = 6.dp),
+                  .padding(horizontal = 12.dp, vertical = 4.dp),
             )
           }
 
@@ -1070,7 +1091,7 @@ fun MainAppScaffold(
               modifier =
                 Modifier.fillMaxWidth()
                   .widthIn(max = 720.dp)
-                  .padding(horizontal = 16.dp, vertical = 6.dp),
+                  .padding(horizontal = 12.dp, vertical = 4.dp),
             )
           }
 
@@ -1079,8 +1100,8 @@ fun MainAppScaffold(
               modifier =
                 Modifier.fillMaxWidth()
                   .widthIn(max = 720.dp)
-                  .padding(horizontal = 16.dp, vertical = 4.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+                  .padding(horizontal = 12.dp, vertical = 4.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               MonthSelectorBar(
                 monthKey = selectedMonthKey,
@@ -1120,6 +1141,10 @@ fun MainAppScaffold(
                   composable(ROUTE_OVERVIEW) {
                     OverviewScreen(
                       data = state.data,
+                      onAddTransaction = {
+                        editingTransaction = null
+                        showTransactionSheet = true
+                      },
                       onEditTransaction = { tx ->
                         editingTransaction = tx
                         showTransactionSheet = true
@@ -1132,6 +1157,11 @@ fun MainAppScaffold(
                         pendingPaymentDetailsTarget = PaymentDetailsTarget()
                       },
                       onOpenRecurringExpenses = { showRecurringExpensesDialog = true },
+                      addButtonModifier =
+                        Modifier.testTag("main_fab_$ROUTE_OVERVIEW")
+                          .onGloballyPositioned { coords ->
+                            guideTargetBounds[GuideTargetKeys.FAB_CREATE] = coords.boundsInRoot()
+                          },
                     )
                   }
                   composable(ROUTE_FINANCIAL_SUMMARY) {
@@ -1145,13 +1175,27 @@ fun MainAppScaffold(
                       onExportCsv = launchCsvExport,
                       onSharePdf = sharePdfReport,
                       onOpenRecurringExpenses = { showRecurringExpensesDialog = true },
+                      addButtonModifier =
+                        Modifier.testTag("main_fab_$ROUTE_FINANCIAL_SUMMARY")
+                          .onGloballyPositioned { coords ->
+                            guideTargetBounds[GuideTargetKeys.FAB_CREATE] = coords.boundsInRoot()
+                          },
                     )
                   }
                   composable(ROUTE_VPN) {
                     VpnScreen(
                       data = state.data,
                       hasNotificationPermission = hasNotificationPermission,
+                      onAddVpn = {
+                        editingVpn = null
+                        showVpnSheet = true
+                      },
                       onRequestNotificationPermission = requestNotificationPermission,
+                      addButtonModifier =
+                        Modifier.testTag("main_fab_$ROUTE_VPN")
+                          .onGloballyPositioned { coords ->
+                            guideTargetBounds[GuideTargetKeys.FAB_CREATE] = coords.boundsInRoot()
+                          },
                       onTogglePaid = { vpn, paid ->
                         viewModel.toggleVpnPaid(
                           vpn = vpn,
@@ -1264,7 +1308,16 @@ fun MainAppScaffold(
                   composable(ROUTE_RESELLERS) {
                     ResellersScreen(
                       data = state.data,
+                      onAddReseller = {
+                        editingReseller = null
+                        showResellerSheet = true
+                      },
                       onAdjustCredits = viewModel::adjustResellerCredits,
+                      addButtonModifier =
+                        Modifier.testTag("main_fab_$ROUTE_RESELLERS")
+                          .onGloballyPositioned { coords ->
+                            guideTargetBounds[GuideTargetKeys.FAB_CREATE] = coords.boundsInRoot()
+                          },
                       onRenew30Days = { reseller ->
                         viewModel.renewReseller30Days(
                           reseller = reseller,

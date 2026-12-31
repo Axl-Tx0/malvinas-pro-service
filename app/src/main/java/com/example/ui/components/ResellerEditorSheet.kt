@@ -115,11 +115,11 @@ fun ResellerEditorSheet(
       modifier =
         Modifier.fillMaxWidth()
           .verticalScroll(rememberScrollState())
-          .padding(horizontal = 20.dp)
+          .padding(horizontal = 14.dp)
           .navigationBarsPadding()
           .imePadding()
-          .padding(bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+          .padding(bottom = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -128,56 +128,56 @@ fun ResellerEditorSheet(
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.Storefront,
             contentDescription = null,
             tint = ArgCelesteBright,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(22.dp),
           )
           Text(
             text = if (existing == null) "Nuevo revendedor" else "Editar revendedor",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
           )
         }
-        IconButton(onClick = onDismiss) {
+        IconButton(
+          onClick = onDismiss,
+          modifier = Modifier.size(34.dp),
+        ) {
           Icon(
             imageVector = Icons.Filled.Close,
             contentDescription = "Cerrar",
             tint = ArgCelesteBright,
+            modifier = Modifier.size(20.dp),
           )
         }
       }
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = name,
         onValueChange = {
           name = it.take(80)
           validationError = null
         },
-        label = { Text("Nombre del revendedor") },
-        placeholder = { Text("Ej. Lucas Pérez") },
-        leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("reseller_name_input"),
+        placeholder = "Nombre del revendedor",
+        leadingIcon = Icons.Filled.Person,
+        showLeadingDivider = true,
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("reseller_name_input"),
       )
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = phone,
         onValueChange = { phone = it.take(30) },
-        label = { Text("WhatsApp / Teléfono (opcional)") },
-        placeholder = { Text("Ej. +5491155551234") },
-        leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
+        placeholder = "WhatsApp / Teléfono (opcional)",
+        leadingIcon = Icons.Filled.Phone,
+        showLeadingDivider = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth().testTag("reseller_phone_input"),
+        minHeight = 39.dp,
+        modifier = Modifier.testTag("reseller_phone_input"),
       )
 
       val resellerPlans =
@@ -195,10 +195,12 @@ fun ResellerEditorSheet(
         )
         TextButton(
           onClick = onManagePlans,
-          modifier = Modifier.testTag("reseller_editor_manage_plans_button"),
+          contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+          modifier = Modifier.height(28.dp).testTag("reseller_editor_manage_plans_button"),
         ) {
           Text(
             text = if (resellerPlans.isEmpty()) "+ Crear precios" else "Gestionar",
+            style = MaterialTheme.typography.labelMedium,
             color = ArgCelesteBright,
             fontWeight = FontWeight.SemiBold,
           )
@@ -207,13 +209,16 @@ fun ResellerEditorSheet(
       if (resellerPlans.isNotEmpty()) {
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           resellerPlans.forEach { plan ->
             MalvinasGoldPillChip(
               label = "${plan.name} · ${Formatters.formatCurrency(plan.price)} c/u",
               selected = false,
               leadingIcon = Icons.Filled.LocalOffer,
+              minHeight = 29.dp,
+              horizontalPadding = 10.dp,
+              verticalPadding = 3.dp,
               onClick = {
                 priceText = plan.price.toBigDecimal().stripTrailingZeros().toPlainString()
                 validationError = null
@@ -224,45 +229,56 @@ fun ResellerEditorSheet(
         }
       }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        OutlinedTextField(
-          value = creditsText,
-          onValueChange = { raw ->
-            creditsText = raw.filter { it.isDigit() }.take(7)
-            validationError = null
-          },
-          label = { Text("Créditos") },
-          placeholder = { Text("0") },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.weight(1f).testTag("reseller_credits_input"),
-        )
-        OutlinedTextField(
-          value = priceText,
-          onValueChange = { raw ->
-            priceText = raw.replace(",", ".")
-            validationError = null
-          },
-          label = { Text("Precio c/u ($)") },
-          placeholder = { Text("1500") },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.weight(1f).testTag("reseller_price_input"),
-        )
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Créditos",
+            style = MaterialTheme.typography.labelSmall,
+            color = DarkTextSecondary,
+          )
+          MalvinasCompactTextField(
+            value = creditsText,
+            onValueChange = { raw ->
+              creditsText = raw.filter { it.isDigit() }.take(7)
+              validationError = null
+            },
+            placeholder = "0",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            minHeight = 38.dp,
+            modifier = Modifier.testTag("reseller_credits_input"),
+          )
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Precio c/u ($)",
+            style = MaterialTheme.typography.labelSmall,
+            color = DarkTextSecondary,
+          )
+          MalvinasCompactTextField(
+            value = priceText,
+            onValueChange = { raw ->
+              priceText = raw.replace(",", ".")
+              validationError = null
+            },
+            placeholder = "1500",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            minHeight = 38.dp,
+            modifier = Modifier.testTag("reseller_price_input"),
+          )
+        }
       }
 
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         listOf(5L, 10L, 20L, 50L, 100L).forEach { addAmount ->
           MalvinasGoldPillChip(
             label = "+$addAmount créditos",
             selected = false,
+            minHeight = 29.dp,
+            horizontalPadding = 10.dp,
+            verticalPadding = 3.dp,
             onClick = {
               val current = creditsText.toLongOrNull() ?: 0L
               creditsText = (current + addAmount).coerceAtMost(1_000_000L).toString()
@@ -271,33 +287,39 @@ fun ResellerEditorSheet(
         }
       }
 
-      OutlinedTextField(
-        value = Formatters.formatDate(expirationMillis),
-        onValueChange = {},
-        readOnly = true,
-        label = { Text("Vencimiento de créditos (cada 30 días)") },
-        trailingIcon = {
-          IconButton(
-            onClick = { showDatePicker = true },
-            modifier = Modifier.testTag("reseller_pick_date_button"),
-          ) {
-            Icon(
-              Icons.Filled.CalendarMonth,
-              contentDescription = "Elegir vencimiento",
-              tint = ArgCelesteBright,
-            )
-          }
-        },
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
-      )
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+          text = "Vencimiento de créditos (cada 30 días)",
+          style = MaterialTheme.typography.labelSmall,
+          color = DarkTextSecondary,
+        )
+        MalvinasCompactTextField(
+          value = Formatters.formatDate(expirationMillis),
+          onValueChange = {},
+          readOnly = true,
+          minHeight = 38.dp,
+          onClickWhenReadOnly = { showDatePicker = true },
+          trailingContent = {
+            IconButton(
+              onClick = { showDatePicker = true },
+              modifier = Modifier.size(28.dp).testTag("reseller_pick_date_button"),
+            ) {
+              Icon(
+                Icons.Filled.CalendarMonth,
+                contentDescription = "Elegir vencimiento",
+                tint = ArgCelesteBright,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          },
+        )
+      }
 
       val daysUntil = Formatters.daysUntilLocalDay(expirationMillis)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           ResellerCycleChip(
             label = "+15 días",
@@ -314,7 +336,7 @@ fun ResellerEditorSheet(
         }
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           ResellerCycleChip(
             label = "+60 días",
@@ -324,13 +346,13 @@ fun ResellerEditorSheet(
           )
           Surface(
             onClick = { showDatePicker = true },
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = ArgNightBg,
             border = BorderStroke(1.dp, ArgNightBorder),
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            modifier = Modifier.weight(1f).height(34.dp),
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier.padding(horizontal = 8.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.Center,
             ) {
@@ -338,12 +360,12 @@ fun ResellerEditorSheet(
                 imageVector = Icons.Filled.CalendarMonth,
                 contentDescription = null,
                 tint = ArgCelesteBright,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(15.dp),
               )
-              Spacer(modifier = Modifier.size(6.dp))
+              Spacer(modifier = Modifier.size(5.dp))
               Text(
                 text = "Calendario",
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = DarkTextPrimary,
               )
@@ -354,17 +376,17 @@ fun ResellerEditorSheet(
 
       Surface(
         modifier = Modifier.fillMaxWidth().testTag("reseller_live_total_card"),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(11.dp),
         color = Color(0xFF042230),
         border = BorderStroke(1.dp, ArgNightBorder),
       ) {
         Row(
-          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.weight(1f),
           ) {
@@ -372,8 +394,8 @@ fun ResellerEditorSheet(
               icon = Icons.Filled.Calculate,
               tint = ArgCelesteBright,
               containerColor = Color(0xFF063A59),
-              size = 40.dp,
-              iconSize = 20.dp,
+              size = 32.dp,
+              iconSize = 17.dp,
             )
             Column {
               Text(
@@ -385,29 +407,29 @@ fun ResellerEditorSheet(
               Text(
                 text =
                   "$parsedCredits × ${Formatters.formatCurrency(parsedPrice)} c/u · Vence ${Formatters.formatDate(expirationMillis)}",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = DarkTextSecondary,
               )
             }
           }
           Text(
             text = Formatters.formatCurrency(liveTotal),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = ArgCelesteBright,
           )
         }
       }
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = notes,
         onValueChange = { notes = it.take(300) },
-        label = { Text("Notas (opcional)") },
-        leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
+        placeholder = "Notas (opcional)",
+        leadingIcon = Icons.Filled.Description,
+        showLeadingDivider = true,
+        singleLine = false,
         maxLines = 2,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
-        modifier = Modifier.fillMaxWidth(),
+        minHeight = 46.dp,
       )
 
       if (validationError != null) {
@@ -418,14 +440,14 @@ fun ResellerEditorSheet(
         )
       }
 
-      Spacer(modifier = Modifier.height(2.dp))
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         MalvinasOutlinedCyanButton(
           text = "Cancelar",
           onClick = onDismiss,
+          minHeight = 42.dp,
           modifier = Modifier.weight(1f),
         )
         MalvinasCyanButton(
@@ -451,6 +473,7 @@ fun ResellerEditorSheet(
                 )
             }
           },
+          minHeight = 42.dp,
           modifier = Modifier.weight(1f).testTag("reseller_save_button"),
         )
       }
@@ -478,19 +501,19 @@ private fun ResellerCycleChip(
 ) {
   Surface(
     onClick = onClick,
-    shape = RoundedCornerShape(12.dp),
+    shape = RoundedCornerShape(10.dp),
     color = if (selected) ArgSolContainerDark else ArgNightBg,
     border = BorderStroke(1.dp, if (selected) ArgSolBorder else ArgNightBorder),
-    modifier = modifier.heightIn(min = 48.dp),
+    modifier = modifier.height(34.dp),
   ) {
     Row(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+      modifier = Modifier.padding(horizontal = 8.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.Center,
     ) {
       Text(
         text = label,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelMedium,
         fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
         color = if (selected) Color(0xFFFFF4CC) else DarkTextPrimary,
         maxLines = 1,

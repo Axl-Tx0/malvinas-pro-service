@@ -70,10 +70,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.FinancialTransaction
 import com.example.data.model.TransactionType
 import com.example.ui.components.MalvinasCard
+import com.example.ui.components.MalvinasCompactTextField
 import com.example.ui.components.MalvinasGoldPillChip
+import com.example.ui.components.MalvinasInlineAddButton
 import com.example.ui.components.MalvinasQuickActionBanner
 import com.example.ui.components.MalvinasStyles
 import com.example.ui.components.MalvinasSubtleDivider
@@ -102,6 +105,7 @@ private enum class TxFilter(val label: String) {
 @Composable
 fun OverviewScreen(
   data: DashboardData,
+  onAddTransaction: () -> Unit = {},
   onEditTransaction: (FinancialTransaction) -> Unit,
   onDeleteTransaction: (FinancialTransaction) -> Unit,
   onOpenVpnTab: () -> Unit,
@@ -109,6 +113,7 @@ fun OverviewScreen(
   onOpenFinancialSummary: () -> Unit,
   onOpenPaymentDetails: () -> Unit = {},
   onOpenRecurringExpenses: () -> Unit = {},
+  addButtonModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by remember { mutableStateOf(TxFilter.ALL) }
@@ -137,8 +142,8 @@ fun OverviewScreen(
 
   LazyColumn(
     modifier = modifier.fillMaxSize().background(ArgNightBg),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(7.dp),
   ) {
     item {
       NetBalanceHeroCard(
@@ -150,7 +155,7 @@ fun OverviewScreen(
     item {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         MetricQuickCard(
           title = "Clientes pendientes",
@@ -186,7 +191,7 @@ fun OverviewScreen(
           modifier =
             Modifier.clickable(onClick = onOpenVpnTab)
               .testTag("overview_segment_projection_card"),
-          contentPadding = PaddingValues(14.dp),
+          contentPadding = PaddingValues(10.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -206,30 +211,30 @@ fun OverviewScreen(
               color = ArgCelesteBright,
             )
           }
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(7.dp))
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Surface(
               modifier = Modifier.weight(1f),
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(10.dp),
               color = Color(0xFF0A243F),
               border = BorderStroke(1.dp, ArgNightOutlineVariant),
             ) {
               Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
               ) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                   Icon(
                     imageVector = Icons.Filled.Person,
                     contentDescription = null,
                     tint = ArgCelesteBright,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(14.dp),
                   )
                   Text(
                     text = "Individual (${data.summary.vpnIndividualCount})",
@@ -251,23 +256,23 @@ fun OverviewScreen(
             }
             Surface(
               modifier = Modifier.weight(1f),
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(10.dp),
               color = ArgSolCardTint,
               border = BorderStroke(1.dp, ArgSolGold.copy(alpha = 0.25f)),
             ) {
               Column(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
               ) {
                 Row(
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                   Icon(
                     imageVector = Icons.Filled.Groups,
                     contentDescription = null,
                     tint = ArgSolGold,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(14.dp),
                   )
                   Text(
                     text = "Grupo (${data.summary.vpnGroupCount})",
@@ -306,18 +311,18 @@ fun OverviewScreen(
           Modifier.fillMaxWidth()
             .clickable(onClick = onOpenResellersTab)
             .testTag("summary_resellers_card"),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
+        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 9.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.Storefront,
             contentDescription = null,
             tint = resellerAccent,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(22.dp),
           )
           Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -338,7 +343,7 @@ fun OverviewScreen(
             )
           }
           Box(
-            modifier = Modifier.width(1.dp).height(34.dp).background(ArgNightOutlineVariant)
+            modifier = Modifier.width(1.dp).height(26.dp).background(ArgNightOutlineVariant)
           )
           Text(
             text = Formatters.formatCurrency(data.summary.totalResellerAmount),
@@ -357,18 +362,18 @@ fun OverviewScreen(
           modifier = Modifier.testTag("overview_pending_recurring_card"),
           containerColor = CoralContainerDark,
           borderColor = CoralExpense.copy(alpha = 0.65f),
-          contentPadding = PaddingValues(14.dp),
+          contentPadding = PaddingValues(10.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Icon(
               imageVector = Icons.Filled.Repeat,
               contentDescription = null,
               tint = CoralExpense,
-              modifier = Modifier.size(22.dp),
+              modifier = Modifier.size(19.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
               Text(
@@ -380,21 +385,22 @@ fun OverviewScreen(
               Text(
                 text =
                   "Total: ${Formatters.formatCurrency(data.summary.pendingRecurringExpensesAmount)} en ${Formatters.formatMonthTitle(data.selectedMonthKey)}",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFFFC1CC),
               )
             }
             Button(
               onClick = onOpenRecurringExpenses,
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(9.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
               colors =
                 ButtonDefaults.buttonColors(
                   containerColor = CoralExpense,
                   contentColor = Color.White,
                 ),
-              modifier = Modifier.testTag("overview_register_recurring_button"),
+              modifier = Modifier.height(32.dp).testTag("overview_register_recurring_button"),
             ) {
-              Text("Registrar", fontWeight = FontWeight.Bold)
+              Text("Registrar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
           }
         }
@@ -420,61 +426,67 @@ fun OverviewScreen(
 
     item {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Text(
           text = "Movimientos del mes",
-          style = MaterialTheme.typography.headlineSmall,
+          style = MaterialTheme.typography.headlineSmall.copy(fontSize = 16.sp),
           fontWeight = FontWeight.Bold,
           color = DarkTextPrimary,
+          modifier = Modifier.weight(1f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
         Text(
           text = "${filteredTransactions.size} registros",
-          style = MaterialTheme.typography.bodySmall,
+          style = MaterialTheme.typography.labelMedium,
           color = DarkTextSecondary,
+          maxLines = 1,
+        )
+        MalvinasInlineAddButton(
+          text = "Movimiento",
+          onClick = onAddTransaction,
+          minHeight = 31.dp,
+          modifier = addButtonModifier,
         )
       }
     }
 
     item {
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = searchQuery,
         onValueChange = { if (it.length <= 80) searchQuery = it },
         modifier = Modifier.fillMaxWidth().testTag("overview_search_input"),
-        placeholder = { Text("Buscar movimiento por concepto o categoría...") },
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.Filled.Search,
-            contentDescription = "Buscar movimiento",
-            tint = ArgCelesteBright,
-          )
-        },
-        trailingIcon = {
+        placeholder = "Buscar por concepto o categoría",
+        leadingIcon = Icons.Filled.Search,
+        trailingContent =
           if (searchQuery.isNotEmpty()) {
-            IconButton(
-              onClick = { searchQuery = "" },
-              modifier = Modifier.testTag("overview_search_clear_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Limpiar búsqueda",
-                tint = DarkTextSecondary,
-              )
+            {
+              IconButton(
+                onClick = { searchQuery = "" },
+                modifier = Modifier.size(26.dp).testTag("overview_search_clear_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = "Limpiar búsqueda",
+                  tint = DarkTextSecondary,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             }
-          }
-        },
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
+          } else {
+            null
+          },
+        minHeight = 38.dp,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
       )
     }
 
     item {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         TxFilter.entries.forEach { filter ->
           MalvinasGoldPillChip(
             label = filter.label,
@@ -493,20 +505,26 @@ fun OverviewScreen(
             else "Sin movimientos en ${Formatters.formatMonthTitle(data.selectedMonthKey)}",
           subtitle =
             if (searchQuery.isNotBlank()) "Probá con otro concepto o limpiá la búsqueda."
-            else "Tocá el botón + Movimiento para anotar tus ingresos o gastos del mes.",
+            else "Tocá + Movimiento para anotar ingresos o gastos del mes.",
         )
       }
     } else {
-      items(
-        items = filteredTransactions,
-        key = { it.id },
-        contentType = { "tx_row" },
-      ) { tx ->
-        TransactionRowCard(
-          tx = tx,
-          onEdit = { onEditTransaction(tx) },
-          onDelete = { onDeleteTransaction(tx) },
-        )
+      item(key = "grouped_tx_list", contentType = "tx_group") {
+        MalvinasCard(
+          shape = RoundedCornerShape(13.dp),
+          contentPadding = PaddingValues(0.dp),
+        ) {
+          filteredTransactions.forEachIndexed { index, tx ->
+            TransactionRowItem(
+              tx = tx,
+              onEdit = { onEditTransaction(tx) },
+              onDelete = { onDeleteTransaction(tx) },
+            )
+            if (index < filteredTransactions.lastIndex) {
+              MalvinasSubtleDivider(modifier = Modifier.padding(horizontal = 10.dp))
+            }
+          }
+        }
       }
     }
   }
@@ -519,9 +537,9 @@ private fun NetBalanceHeroCard(
 ) {
   MalvinasCard(
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(14.dp),
     borderColor = ArgNightBorder,
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(11.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -531,7 +549,7 @@ private fun NetBalanceHeroCard(
       Column(modifier = Modifier.weight(1f)) {
         Text(
           text = "Balance neto del mes",
-          style = MaterialTheme.typography.titleSmall,
+          style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Medium,
           color = DarkTextSecondary,
         )
@@ -548,20 +566,20 @@ private fun NetBalanceHeroCard(
         shape = CircleShape,
         color = Color(0xFF0A243F),
         border = BorderStroke(1.dp, ArgSolGold.copy(alpha = 0.28f)),
-        modifier = Modifier.size(52.dp),
+        modifier = Modifier.size(40.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = Icons.Filled.AccountBalanceWallet,
             contentDescription = null,
             tint = ArgSolGold,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(21.dp),
           )
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     val totalFlow = data.summary.totalIncome + data.summary.totalExpenses
     val incomeRatio =
@@ -571,24 +589,24 @@ private fun NetBalanceHeroCard(
     Canvas(
       modifier =
         Modifier.fillMaxWidth()
-          .height(10.dp)
-          .clip(RoundedCornerShape(6.dp))
+          .height(6.dp)
+          .clip(RoundedCornerShape(4.dp))
     ) {
       drawRoundRect(
         color = CoralExpense.copy(alpha = if (totalFlow > 0.0) 0.95f else 0.22f),
         size = size,
-        cornerRadius = CornerRadius(12f, 12f),
+        cornerRadius = CornerRadius(10f, 10f),
       )
       if (totalFlow > 0.0 && incomeRatio > 0f) {
         drawRoundRect(
           color = EmeraldIncome,
           size = Size(width = size.width * incomeRatio, height = size.height),
-          cornerRadius = CornerRadius(12f, 12f),
+          cornerRadius = CornerRadius(10f, 10f),
         )
       }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -602,9 +620,9 @@ private fun NetBalanceHeroCard(
           imageVector = Icons.Filled.ArrowUpward,
           contentDescription = null,
           tint = EmeraldIncome,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(16.dp),
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Column {
           Text(
             text = "Ingresos",
@@ -622,9 +640,9 @@ private fun NetBalanceHeroCard(
         }
       }
 
-      Box(modifier = Modifier.width(1.dp).height(34.dp).background(ArgNightOutlineVariant))
+      Box(modifier = Modifier.width(1.dp).height(26.dp).background(ArgNightOutlineVariant))
 
-      Spacer(modifier = Modifier.width(12.dp))
+      Spacer(modifier = Modifier.width(10.dp))
 
       Row(
         modifier = Modifier.weight(1f),
@@ -634,9 +652,9 @@ private fun NetBalanceHeroCard(
           imageVector = Icons.Filled.ArrowDownward,
           contentDescription = null,
           tint = CoralExpense,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(16.dp),
         )
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(5.dp))
         Column {
           Text(
             text = "Gastos",
@@ -655,22 +673,27 @@ private fun NetBalanceHeroCard(
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(4.dp))
 
-    TextButton(
-      onClick = onOpenFinancialSummary,
-      modifier = Modifier.align(Alignment.End).testTag("overview_open_chart_button"),
-      contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    Row(
+      modifier =
+        Modifier.align(Alignment.End)
+          .clip(RoundedCornerShape(8.dp))
+          .clickable(onClick = onOpenFinancialSummary)
+          .padding(horizontal = 6.dp, vertical = 4.dp)
+          .testTag("overview_open_chart_button"),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       Icon(
         imageVector = Icons.Filled.BarChart,
         contentDescription = null,
         tint = ArgCelesteBright,
-        modifier = Modifier.size(18.dp),
+        modifier = Modifier.size(15.dp),
       )
-      Spacer(modifier = Modifier.width(6.dp))
       Text(
         text = "Ver gráfico mensual",
+        style = MaterialTheme.typography.labelLarge,
         color = ArgCelesteBright,
         fontWeight = FontWeight.SemiBold,
       )
@@ -690,27 +713,27 @@ private fun MetricQuickCard(
 ) {
   MalvinasCard(
     modifier = modifier.clip(MalvinasStyles.CardShape).clickable(onClick = onClick),
-    contentPadding = PaddingValues(14.dp),
+    contentPadding = PaddingValues(10.dp),
   ) {
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
         tint = accentColor,
-        modifier = Modifier.size(18.dp),
+        modifier = Modifier.size(15.dp),
       )
       Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
+        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
         color = DarkTextPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
     }
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(4.dp))
     Text(
       text = value,
       style = MaterialTheme.typography.headlineSmall,
@@ -719,10 +742,10 @@ private fun MetricQuickCard(
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
-    Spacer(modifier = Modifier.height(2.dp))
+    Spacer(modifier = Modifier.height(1.dp))
     Text(
       text = subtitle,
-      style = MaterialTheme.typography.bodySmall,
+      style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
       color = DarkTextSecondary,
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
@@ -731,7 +754,7 @@ private fun MetricQuickCard(
 }
 
 @Composable
-private fun TransactionRowCard(
+private fun TransactionRowItem(
   tx: FinancialTransaction,
   onEdit: () -> Unit,
   onDelete: () -> Unit,
@@ -741,86 +764,88 @@ private fun TransactionRowCard(
   val bgColor = if (isIncome) EmeraldContainerDark else CoralContainerDark
   var showMenu by remember { mutableStateOf(false) }
 
-  MalvinasCard(
-    shape = RoundedCornerShape(16.dp),
-    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+  Row(
+    modifier =
+      Modifier.fillMaxWidth()
+        .padding(horizontal = 10.dp, vertical = 7.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(9.dp),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    Surface(
+      shape = RoundedCornerShape(8.dp),
+      color = bgColor,
+      border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+      modifier = Modifier.size(30.dp),
     ) {
-      Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
-        modifier = Modifier.size(44.dp),
-      ) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(
-            imageVector = if (isIncome) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-            contentDescription = if (isIncome) "Ingreso" else "Gasto",
-            tint = accentColor,
-            modifier = Modifier.size(22.dp),
-          )
-        }
-      }
-
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = tx.title,
-          style = MaterialTheme.typography.titleMedium,
-          fontWeight = FontWeight.Bold,
-          color = DarkTextPrimary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = "${tx.category.ifBlank { "General" }} · ${Formatters.formatDate(tx.dateMillis)}",
-          style = MaterialTheme.typography.bodySmall,
-          color = DarkTextSecondary,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+      Box(contentAlignment = Alignment.Center) {
+        Icon(
+          imageVector = if (isIncome) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
+          contentDescription = if (isIncome) "Ingreso" else "Gasto",
+          tint = accentColor,
+          modifier = Modifier.size(16.dp),
         )
       }
+    }
 
+    Column(modifier = Modifier.weight(1f)) {
       Text(
-        text = (if (isIncome) "+" else "-") + Formatters.formatCurrency(tx.amount),
-        style = MaterialTheme.typography.titleMedium,
+        text = tx.title,
+        style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.Bold,
-        color = accentColor,
+        color = DarkTextPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
+      Text(
+        text = "${tx.category.ifBlank { "General" }} · ${Formatters.formatDate(tx.dateMillis)}",
+        style = MaterialTheme.typography.labelSmall,
+        color = DarkTextSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
 
-      Box {
-        IconButton(onClick = { showMenu = true }) {
-          Icon(
-            imageVector = Icons.Filled.MoreHoriz,
-            contentDescription = "Opciones del movimiento",
-            tint = DarkTextSecondary,
-          )
-        }
-        DropdownMenu(
-          expanded = showMenu,
-          onDismissRequest = { showMenu = false },
-          containerColor = ArgNightSurface,
-        ) {
-          DropdownMenuItem(
-            text = { Text("Editar", color = DarkTextPrimary) },
-            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = ArgCelesteBright) },
-            onClick = {
-              showMenu = false
-              onEdit()
-            },
-          )
-          DropdownMenuItem(
-            text = { Text("Eliminar", color = CoralExpense) },
-            leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = CoralExpense) },
-            onClick = {
-              showMenu = false
-              onDelete()
-            },
-          )
-        }
+    Text(
+      text = (if (isIncome) "+" else "-") + Formatters.formatCurrency(tx.amount),
+      style = MaterialTheme.typography.titleSmall,
+      fontWeight = FontWeight.Bold,
+      color = accentColor,
+      maxLines = 1,
+    )
+
+    Box {
+      IconButton(
+        onClick = { showMenu = true },
+        modifier = Modifier.size(30.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.MoreHoriz,
+          contentDescription = "Opciones del movimiento",
+          tint = DarkTextSecondary,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+      DropdownMenu(
+        expanded = showMenu,
+        onDismissRequest = { showMenu = false },
+        containerColor = ArgNightSurface,
+      ) {
+        DropdownMenuItem(
+          text = { Text("Editar", color = DarkTextPrimary) },
+          leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = ArgCelesteBright) },
+          onClick = {
+            showMenu = false
+            onEdit()
+          },
+        )
+        DropdownMenuItem(
+          text = { Text("Eliminar", color = CoralExpense) },
+          leadingIcon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null, tint = CoralExpense) },
+          onClick = {
+            showMenu = false
+            onDelete()
+          },
+        )
       }
     }
   }
@@ -832,25 +857,25 @@ fun EmptyLedgerCard(
   subtitle: String,
 ) {
   MalvinasCard(
-    shape = RoundedCornerShape(20.dp),
-    contentPadding = PaddingValues(28.dp),
+    shape = RoundedCornerShape(14.dp),
+    contentPadding = PaddingValues(18.dp),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(11.dp),
         color = Color(0xFF0A243F),
-        modifier = Modifier.size(52.dp),
+        modifier = Modifier.size(40.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = Icons.Filled.AccountBalanceWallet,
             contentDescription = null,
             tint = ArgCelesteBright,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(21.dp),
           )
         }
       }
@@ -862,7 +887,7 @@ fun EmptyLedgerCard(
       )
       Text(
         text = subtitle,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = DarkTextSecondary,
       )
     }

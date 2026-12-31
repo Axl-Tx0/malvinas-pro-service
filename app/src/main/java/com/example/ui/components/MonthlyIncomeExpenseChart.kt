@@ -77,9 +77,9 @@ fun MonthlyIncomeExpenseChartCard(
 
   MalvinasCard(
     modifier = modifier.fillMaxWidth().testTag("financial_bar_chart_card"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(11.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Column {
         Text(
           text = "Ingresos vs. Gastos",
@@ -89,14 +89,14 @@ fun MonthlyIncomeExpenseChartCard(
         )
         Text(
           text = "Tocá un mes para ver el detalle exacto",
-          style = MaterialTheme.typography.bodySmall,
+          style = MaterialTheme.typography.labelSmall,
           color = DarkTextSecondary,
         )
       }
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         LegendBadge(
@@ -121,8 +121,8 @@ fun MonthlyIncomeExpenseChartCard(
         points.maxOfOrNull { maxOf(it.totalIncome, it.totalExpenses) }?.coerceAtLeast(0.0) ?: 0.0
       val scaleMax = computeNiceAxisMax(maxRaw)
 
-      val chartPlotHeight = 180.dp
-      val axisLabelWidth = 54.dp
+      val chartPlotHeight = 138.dp
+      val axisLabelWidth = 48.dp
       val scrollState = rememberScrollState()
 
       LaunchedEffect(points.size) {
@@ -220,20 +220,20 @@ private fun LegendBadge(
       shape = CircleShape,
       color = containerColor,
       border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
-      modifier = Modifier.size(26.dp),
+      modifier = Modifier.size(20.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
           imageVector = icon,
           contentDescription = null,
           tint = color,
-          modifier = Modifier.size(15.dp),
+          modifier = Modifier.size(12.dp),
         )
       }
     }
     Text(
       text = label,
-      style = MaterialTheme.typography.labelLarge,
+      style = MaterialTheme.typography.labelMedium,
       fontWeight = FontWeight.SemiBold,
       color = DarkTextPrimary,
     )
@@ -244,13 +244,13 @@ private fun LegendBadge(
 private fun ChartTooltipCard(point: MonthlyChartPoint) {
   Surface(
     modifier = Modifier.fillMaxWidth().testTag("chart_selected_tooltip"),
-    shape = RoundedCornerShape(12.dp),
+    shape = RoundedCornerShape(9.dp),
     color = Color(0xFF0A223B),
     border = BorderStroke(1.dp, ArgNightOutlineVariant),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),

@@ -4,12 +4,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,13 +40,11 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -66,6 +66,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.ServicePlan
 import com.example.data.model.UserSettings
 import com.example.data.model.VpnAccount
@@ -73,6 +74,7 @@ import com.example.ui.auth.AppLockSettingsCard
 import com.example.ui.components.AppUpdateSectionCard
 import com.example.ui.components.CloudSyncAndBackupCard
 import com.example.ui.components.MalvinasCard
+import com.example.ui.components.MalvinasCompactTextField
 import com.example.ui.components.MalvinasCyanButton
 import com.example.ui.components.MalvinasGoldPillChip
 import com.example.ui.components.MalvinasOutlinedCyanButton
@@ -84,7 +86,6 @@ import com.example.ui.theme.ArgCelesteBright
 import com.example.ui.theme.ArgNightBg
 import com.example.ui.theme.ArgNightBorder
 import com.example.ui.theme.ArgNightSurfaceVariant
-import com.example.ui.theme.ArgSolGold
 import com.example.ui.theme.CoralContainerDark
 import com.example.ui.theme.CoralExpense
 import com.example.ui.theme.DarkTextPrimary
@@ -271,31 +272,37 @@ fun SettingsScreen(
 
   LazyColumn(
     modifier = modifier.fillMaxSize().background(ArgNightBg),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
+    contentPadding =
+      PaddingValues(
+        start = MalvinasStyles.ScreenHorizontalPadding,
+        end = MalvinasStyles.ScreenHorizontalPadding,
+        top = 6.dp,
+        bottom = 20.dp,
+      ),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     item(key = "settings_header") {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Icon(
           imageVector = Icons.Filled.Settings,
           contentDescription = null,
           tint = ArgCelesteBright,
-          modifier = Modifier.size(28.dp),
+          modifier = Modifier.size(22.dp),
         )
         Column {
           Text(
             text = "Ajustes",
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
           )
           Text(
             text = "Cuenta, seguridad, cobros y mensajes",
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelMedium,
             color = DarkTextSecondary,
           )
         }
@@ -306,45 +313,48 @@ fun SettingsScreen(
       item(key = "settings_admin_access", contentType = "settings_card") {
         MalvinasCard(
           borderColor = ArgNightBorder,
-          contentPadding = PaddingValues(16.dp),
+          contentPadding = PaddingValues(11.dp),
         ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
           ) {
             MalvinasSectionIconBadge(
               icon = Icons.Filled.AdminPanelSettings,
               tint = ArgCelesteBright,
               containerColor = Color(0xFF063A59),
-              size = 42.dp,
-              iconSize = 22.dp,
+              size = 32.dp,
+              iconSize = 18.dp,
             )
             Column(modifier = Modifier.weight(1f)) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Text(
                   text = "Usuarios y accesos",
-                  style = MaterialTheme.typography.titleMedium,
+                  style = MaterialTheme.typography.titleSmall,
                   fontWeight = FontWeight.Bold,
                   color = DarkTextPrimary,
                 )
                 MalvinasRoleBadge(text = "Admin")
               }
               Text(
-                text =
-                  "Creá usuarios con correo y contraseña para compartir la app y deshabilitalos al instante cuando quieras.",
-                style = MaterialTheme.typography.bodySmall,
+                text = "Creá usuarios o deshabilitalos al instante cuando quieras.",
+                style = MaterialTheme.typography.labelMedium,
                 color = DarkTextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
-          Spacer(modifier = Modifier.size(12.dp))
+          Spacer(modifier = Modifier.height(8.dp))
           MalvinasCyanButton(
             text = "Gestionar usuarios y accesos",
             leadingIcon = Icons.Filled.People,
             onClick = onOpenUserAccessManager,
+            minHeight = 35.dp,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
             modifier = Modifier.fillMaxWidth().testTag("settings_open_user_access_admin_button"),
           )
         }
@@ -378,29 +388,32 @@ fun SettingsScreen(
           }
           clients to resellers
         }
-      MalvinasCard(contentPadding = PaddingValues(14.dp)) {
+      MalvinasCard(contentPadding = PaddingValues(horizontal = 11.dp, vertical = 9.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
           MalvinasSectionIconBadge(
             icon = Icons.Filled.LocalOffer,
             tint = ArgCelesteBright,
             containerColor = ArgNightSurfaceVariant,
+            size = 30.dp,
+            iconSize = 16.dp,
           )
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = "Planes y precios",
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
               color = DarkTextPrimary,
             )
             Text(
-              text =
-                "$clientPlansCount plan(es) de clientes · $resellerPlansCount precio(s) de revendedores.",
-              style = MaterialTheme.typography.bodySmall,
+              text = "$clientPlansCount plan(es) clientes · $resellerPlansCount revendedores.",
+              style = MaterialTheme.typography.labelMedium,
               color = DarkTextSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           OutlinedButton(
@@ -408,14 +421,18 @@ fun SettingsScreen(
             shape = MalvinasStyles.PillShape,
             border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.7f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = ArgCelesteBright),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("settings_open_service_plans_button"),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.height(30.dp).testTag("settings_open_service_plans_button"),
           ) {
-            Text("Gestionar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            Text(
+              "Gestionar",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
             Icon(
               imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
               contentDescription = null,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(15.dp),
             )
           }
         }
@@ -427,28 +444,32 @@ fun SettingsScreen(
     }
 
     item(key = "settings_onboarding_guide", contentType = "settings_card") {
-      MalvinasCard(contentPadding = PaddingValues(14.dp)) {
+      MalvinasCard(contentPadding = PaddingValues(horizontal = 11.dp, vertical = 9.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
           MalvinasSectionIconBadge(
             icon = Icons.AutoMirrored.Filled.HelpOutline,
             tint = ArgCelesteBright,
             containerColor = ArgNightSurfaceVariant,
+            size = 30.dp,
+            iconSize = 16.dp,
           )
           Column(modifier = Modifier.weight(1f)) {
             Text(
               text = "Guía interactiva",
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
               color = DarkTextPrimary,
             )
             Text(
-              text = "Repasá paso a paso para qué sirve cada pestaña y botón principal.",
-              style = MaterialTheme.typography.bodySmall,
+              text = "Repasá cada pestaña y botón principal.",
+              style = MaterialTheme.typography.labelMedium,
               color = DarkTextSecondary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
           OutlinedButton(
@@ -456,14 +477,18 @@ fun SettingsScreen(
             shape = MalvinasStyles.PillShape,
             border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.7f)),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = ArgCelesteBright),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("settings_open_onboarding_guide_button"),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp),
+            modifier = Modifier.height(30.dp).testTag("settings_open_onboarding_guide_button"),
           ) {
-            Text("Ver paso a paso", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+              "Ver paso a paso",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
             Icon(
               imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
               contentDescription = null,
-              modifier = Modifier.size(18.dp),
+              modifier = Modifier.size(15.dp),
             )
           }
         }
@@ -474,37 +499,36 @@ fun SettingsScreen(
       SettingsSectionCard(
         icon = Icons.Filled.Business,
         title = "Negocio y WhatsApp",
-        subtitle = "Personalizá la firma {empresa} y el código de país para teléfonos locales.",
+        subtitle = "Firma {empresa} y prefijo de país para teléfonos locales.",
       ) {
-        OutlinedTextField(
-          value = businessName,
-          onValueChange = { if (it.length <= 80) businessName = it },
-          label = { Text("Nombre de empresa / firma") },
-          placeholder = { Text(UserSettings.DEFAULT_BUSINESS_NAME) },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_business_name_input"),
-        )
-        OutlinedTextField(
-          value = defaultCountryCode,
-          onValueChange = { input ->
-            defaultCountryCode = input.filter { it.isDigit() }.take(6)
-          },
-          label = { Text("Código de país (opcional)") },
-          placeholder = { Text("Ej: 549 (Argentina), 52 (México), 57 (Colombia)") },
-          supportingText = {
-            Text(
-              "Si un teléfono no empieza con '+', se antepone este prefijo al abrir WhatsApp.",
-              color = DarkTextSecondary,
-            )
-          },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_country_code_input"),
-        )
+        CompactFieldWithLabel(
+          label = "Nombre de empresa / firma",
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          MalvinasCompactTextField(
+            value = businessName,
+            onValueChange = { if (it.length <= 80) businessName = it },
+            placeholder = UserSettings.DEFAULT_BUSINESS_NAME,
+            minHeight = 36.dp,
+            modifier = Modifier.testTag("settings_business_name_input"),
+          )
+        }
+        CompactFieldWithLabel(
+          label = "Código de país (opcional)",
+          helper = "Se antepone a números sin '+' al abrir WhatsApp.",
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          MalvinasCompactTextField(
+            value = defaultCountryCode,
+            onValueChange = { input ->
+              defaultCountryCode = input.filter { it.isDigit() }.take(6)
+            },
+            placeholder = "Ej: 549 (Argentina), 52 (México), 57 (Colombia)",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            minHeight = 36.dp,
+            modifier = Modifier.testTag("settings_country_code_input"),
+          )
+        }
       }
     }
 
@@ -516,97 +540,98 @@ fun SettingsScreen(
       SettingsSectionCard(
         icon = Icons.Filled.AccountBalance,
         title = "Datos de cobro",
-        subtitle =
-          "Alias / CBU / CVU / MP para enviar en un toque o usar con {datos_pago} en tus recordatorios.",
+        subtitle = "Alias / CBU / CVU / MP para {datos_pago} y envío rápido.",
       ) {
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           WALLET_PRESETS.forEach { preset ->
             MalvinasGoldPillChip(
               label = preset,
               selected = paymentBankOrWallet.equals(preset, ignoreCase = true),
               onClick = { paymentBankOrWallet = preset },
+              horizontalPadding = 10.dp,
+              verticalPadding = 4.dp,
+              minHeight = 28.dp,
             )
           }
         }
-        OutlinedTextField(
-          value = paymentBankOrWallet,
-          onValueChange = { if (it.length <= 60) paymentBankOrWallet = it },
-          label = { Text("Billetera o banco") },
-          placeholder = { Text("Ej: Mercado Pago, Banco Nación, Ualá") },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_payment_bank_input"),
-        )
-        OutlinedTextField(
-          value = paymentHolderName,
-          onValueChange = { if (it.length <= 80) paymentHolderName = it },
-          label = { Text("Titular de la cuenta") },
-          placeholder = { Text("Ej: Nombre y Apellido") },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_payment_holder_input"),
-        )
-        OutlinedTextField(
-          value = paymentAlias,
-          onValueChange = { if (it.length <= 80) paymentAlias = it },
-          label = { Text("Alias") },
-          placeholder = { Text("Ej: malvinas.pro.mp") },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_payment_alias_input"),
-        )
-        OutlinedTextField(
-          value = paymentCbuCvu,
-          onValueChange = { if (it.length <= 40) paymentCbuCvu = it },
-          label = { Text("CBU / CVU") },
-          placeholder = { Text("Ej: 00000031000...") },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          visualTransformation = if (showCbu) VisualTransformation.None else PasswordVisualTransformation(),
-          trailingIcon = {
-            IconButton(onClick = { showCbu = !showCbu }) {
-              Icon(
-                imageVector = if (showCbu) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                contentDescription = if (showCbu) "Ocultar CBU/CVU" else "Mostrar CBU/CVU",
-                tint = ArgCelesteBright,
-              )
-            }
-          },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_payment_cbu_input"),
-        )
-        OutlinedTextField(
-          value = paymentLink,
-          onValueChange = { if (it.length <= 250) paymentLink = it },
-          label = { Text("Link de pago (opcional)") },
-          placeholder = { Text("Ej: https://link.mercadopago.com.ar/...") },
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_payment_link_input"),
-        )
+        InlineLabeledFieldRow(label = "Billetera o banco") {
+          MalvinasCompactTextField(
+            value = paymentBankOrWallet,
+            onValueChange = { if (it.length <= 60) paymentBankOrWallet = it },
+            placeholder = "Mercado Pago, Ualá...",
+            minHeight = 34.dp,
+            modifier = Modifier.testTag("settings_payment_bank_input"),
+          )
+        }
+        InlineLabeledFieldRow(label = "Titular") {
+          MalvinasCompactTextField(
+            value = paymentHolderName,
+            onValueChange = { if (it.length <= 80) paymentHolderName = it },
+            placeholder = "Nombre y Apellido",
+            minHeight = 34.dp,
+            modifier = Modifier.testTag("settings_payment_holder_input"),
+          )
+        }
+        InlineLabeledFieldRow(label = "Alias") {
+          MalvinasCompactTextField(
+            value = paymentAlias,
+            onValueChange = { if (it.length <= 80) paymentAlias = it },
+            placeholder = "malvinas.pro.mp",
+            minHeight = 34.dp,
+            modifier = Modifier.testTag("settings_payment_alias_input"),
+          )
+        }
+        InlineLabeledFieldRow(label = "CBU / CVU") {
+          MalvinasCompactTextField(
+            value = paymentCbuCvu,
+            onValueChange = { if (it.length <= 40) paymentCbuCvu = it },
+            placeholder = "00000031000...",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            visualTransformation = if (showCbu) VisualTransformation.None else PasswordVisualTransformation(),
+            minHeight = 34.dp,
+            trailingContent = {
+              IconButton(
+                onClick = { showCbu = !showCbu },
+                modifier = Modifier.size(26.dp),
+              ) {
+                Icon(
+                  imageVector = if (showCbu) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                  contentDescription = if (showCbu) "Ocultar CBU/CVU" else "Mostrar CBU/CVU",
+                  tint = ArgCelesteBright,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+            },
+            modifier = Modifier.testTag("settings_payment_cbu_input"),
+          )
+        }
+        InlineLabeledFieldRow(label = "Link de pago") {
+          MalvinasCompactTextField(
+            value = paymentLink,
+            onValueChange = { if (it.length <= 250) paymentLink = it },
+            placeholder = "https://link.mercadopago...",
+            minHeight = 34.dp,
+            modifier = Modifier.testTag("settings_payment_link_input"),
+          )
+        }
 
         if (paymentPreview.isNotBlank()) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(10.dp),
             color = Color(0xFF042230),
             border = BorderStroke(1.dp, ArgNightBorder),
           ) {
             Column(
-              modifier = Modifier.padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+              verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
               Text(
                 text = "Vista previa",
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = ArgCelesteBright,
               )
@@ -621,6 +646,8 @@ fun SettingsScreen(
             text = "Probar en WhatsApp",
             leadingIcon = Icons.AutoMirrored.Filled.Send,
             onClick = { onTestWhatsAppMessage(paymentPreview, draftSettings.defaultCountryCode) },
+            minHeight = 35.dp,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
             modifier = Modifier.fillMaxWidth().testTag("settings_test_payment_whatsapp_button"),
           )
         }
@@ -631,7 +658,7 @@ fun SettingsScreen(
       WhatsAppTemplateSectionCard(
         icon = Icons.Filled.People,
         title = "Plantilla WhatsApp — Individuales ($8.000)",
-        subtitle = "Se usa para clientes Individuales al cobrar por WhatsApp y en avisos 1 día antes.",
+        subtitle = "Para clientes Individuales al cobrar y en avisos 1 día antes.",
         template = vpnTemplate,
         onTemplateChange = { if (it.length <= 1500) vpnTemplate = it },
         variables = VPN_VARIABLES,
@@ -650,7 +677,7 @@ fun SettingsScreen(
       WhatsAppTemplateSectionCard(
         icon = Icons.Filled.Groups,
         title = "Plantilla WhatsApp — Grupo ($4.000)",
-        subtitle = "Se usa automáticamente cuando el cliente está marcado como tipo Grupo.",
+        subtitle = "Se usa automáticamente cuando el cliente es de tipo Grupo.",
         template = groupTemplate,
         onTemplateChange = { if (it.length <= 1500) groupTemplate = it },
         variables = VPN_VARIABLES,
@@ -669,7 +696,7 @@ fun SettingsScreen(
       SettingsSectionCard(
         icon = Icons.Filled.Schedule,
         title = "Alertas y automatización",
-        subtitle = "Ajustá a qué hora recibir tus recordatorios y las opciones de cobro.",
+        subtitle = "Hora de recordatorios y opciones de renovación.",
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -685,60 +712,67 @@ fun SettingsScreen(
           )
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
           ) {
             Surface(
               onClick = { reminderHour = if (reminderHour <= 0) 23 else reminderHour - 1 },
-              shape = RoundedCornerShape(10.dp),
+              shape = RoundedCornerShape(9.dp),
               color = ArgNightSurfaceVariant,
               border = BorderStroke(1.dp, ArgNightBorder),
-              modifier = Modifier.size(48.dp).testTag("reminder_hour_minus_button"),
+              modifier = Modifier.size(34.dp).testTag("reminder_hour_minus_button"),
             ) {
-              Icon(
-                imageVector = Icons.Filled.Remove,
-                contentDescription = "Disminuir hora de aviso",
-                tint = DarkTextPrimary,
-                modifier = Modifier.padding(12.dp),
-              )
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Filled.Remove,
+                  contentDescription = "Disminuir hora de aviso",
+                  tint = DarkTextPrimary,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             }
             Surface(
-              shape = RoundedCornerShape(10.dp),
+              shape = RoundedCornerShape(9.dp),
               color = Color(0xFF063A59),
               border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.65f)),
             ) {
               Text(
                 text = "${reminderHour.toString().padStart(2, '0')}:00",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = ArgCelesteBright,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
               )
             }
             Surface(
               onClick = { reminderHour = if (reminderHour >= 23) 0 else reminderHour + 1 },
-              shape = RoundedCornerShape(10.dp),
+              shape = RoundedCornerShape(9.dp),
               color = ArgNightSurfaceVariant,
               border = BorderStroke(1.dp, ArgNightBorder),
-              modifier = Modifier.size(48.dp).testTag("reminder_hour_plus_button"),
+              modifier = Modifier.size(34.dp).testTag("reminder_hour_plus_button"),
             ) {
-              Icon(
-                imageVector = Icons.Filled.Add,
-                contentDescription = "Aumentar hora de aviso",
-                tint = DarkTextPrimary,
-                modifier = Modifier.padding(12.dp),
-              )
+              Box(contentAlignment = Alignment.Center) {
+                Icon(
+                  imageVector = Icons.Filled.Add,
+                  contentDescription = "Aumentar hora de aviso",
+                  tint = DarkTextPrimary,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             }
           }
         }
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           REMINDER_HOUR_PRESETS.forEach { preset ->
             MalvinasGoldPillChip(
               label = "${preset.toString().padStart(2, '0')}:00",
               selected = reminderHour == preset,
               onClick = { reminderHour = preset },
+              horizontalPadding = 10.dp,
+              verticalPadding = 3.dp,
+              minHeight = 28.dp,
             )
           }
         }
@@ -747,34 +781,47 @@ fun SettingsScreen(
 
         Text(
           text = "Renovación al cobrar ('Cobrar +Xd' en Clientes)",
-          style = MaterialTheme.typography.titleSmall,
+          style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.SemiBold,
           color = DarkTextPrimary,
         )
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           VPN_DAYS_PRESETS.forEach { days ->
             MalvinasGoldPillChip(
               label = "${days}d",
               selected = parsedVpnDays == days,
               onClick = { defaultVpnDaysText = days.toString() },
+              horizontalPadding = 10.dp,
+              verticalPadding = 3.dp,
+              minHeight = 28.dp,
             )
           }
         }
-        OutlinedTextField(
-          value = defaultVpnDaysText,
-          onValueChange = { input ->
-            defaultVpnDaysText = input.filter { it.isDigit() }.take(3)
-          },
-          label = { Text("Días personalizados (1–365)") },
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-          singleLine = true,
-          shape = MalvinasStyles.FieldShape,
-          colors = MalvinasStyles.textFieldColors(),
-          modifier = Modifier.fillMaxWidth().testTag("settings_vpn_days_input"),
-        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = "Días personalizados (1–365)",
+            style = MaterialTheme.typography.bodySmall,
+            color = DarkTextSecondary,
+            modifier = Modifier.weight(1f),
+          )
+          MalvinasCompactTextField(
+            value = defaultVpnDaysText,
+            onValueChange = { input ->
+              defaultVpnDaysText = input.filter { it.isDigit() }.take(3)
+            },
+            placeholder = "30",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            minHeight = 34.dp,
+            modifier = Modifier.width(74.dp).testTag("settings_vpn_days_input"),
+          )
+        }
 
         MalvinasSubtleDivider()
 
@@ -783,7 +830,7 @@ fun SettingsScreen(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+          Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
             Text(
               text = "Anotar ingreso automáticamente",
               style = MaterialTheme.typography.titleSmall,
@@ -791,8 +838,8 @@ fun SettingsScreen(
               color = DarkTextPrimary,
             )
             Text(
-              text = "Registra el ingreso en Finanzas automáticamente al renovar o cobrar un cliente.",
-              style = MaterialTheme.typography.bodySmall,
+              text = "Registra el ingreso en Finanzas al renovar o cobrar un cliente.",
+              style = MaterialTheme.typography.labelMedium,
               color = DarkTextSecondary,
             )
           }
@@ -809,23 +856,24 @@ fun SettingsScreen(
         if (!hasNotificationPermission) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = CoralContainerDark,
             border = BorderStroke(1.dp, CoralExpense.copy(alpha = 0.55f)),
           ) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
               Icon(
                 imageVector = Icons.Filled.NotificationsActive,
                 contentDescription = null,
                 tint = CoralExpense,
+                modifier = Modifier.size(18.dp),
               )
               Text(
                 text = "Notificaciones bloqueadas en este dispositivo",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodySmall,
                 color = DarkTextPrimary,
                 modifier = Modifier.weight(1f),
               )
@@ -835,30 +883,31 @@ fun SettingsScreen(
             text = "Permitir notificaciones",
             leadingIcon = Icons.Filled.NotificationsActive,
             onClick = onRequestNotificationPermission,
+            minHeight = 36.dp,
             modifier = Modifier.fillMaxWidth(),
           )
         } else {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Surface(
               shape = RoundedCornerShape(50),
               color = EmeraldBadgeFill,
               border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.65f)),
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).height(34.dp),
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
               ) {
                 Icon(
                   imageVector = Icons.Filled.CheckCircle,
                   contentDescription = null,
                   tint = Color.White,
-                  modifier = Modifier.size(16.dp),
+                  modifier = Modifier.size(15.dp),
                 )
                 Text(
                   text = "Notificaciones activas",
@@ -874,6 +923,8 @@ fun SettingsScreen(
               text = "Probar",
               leadingIcon = Icons.AutoMirrored.Filled.Send,
               onClick = { onSendTestNotification(draftSettings) },
+              minHeight = 34.dp,
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
               modifier = Modifier.testTag("settings_test_notification_button"),
             )
           }
@@ -882,17 +933,18 @@ fun SettingsScreen(
     }
 
     item(key = "settings_save_actions", contentType = "settings_actions") {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
         MalvinasCyanButton(
-          text =
-            if (hasUnsavedChanges) {
-              "Guardar configuración"
-            } else {
-              "Configuración guardada (Guardar nuevamente)"
-            },
+          text = if (hasUnsavedChanges) "Guardar configuración" else "Guardado (Guardar)",
           leadingIcon = Icons.Filled.Save,
           onClick = { onSaveSettings(draftSettings) },
-          modifier = Modifier.fillMaxWidth().testTag("save_settings_button"),
+          minHeight = 38.dp,
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+          modifier = Modifier.weight(1f).testTag("save_settings_button"),
         )
         TextButton(
           onClick = {
@@ -904,16 +956,22 @@ fun SettingsScreen(
             defaultVpnDaysText = "30"
             autoRecordIncome = true
           },
-          modifier = Modifier.fillMaxWidth().testTag("reset_all_settings_button"),
+          contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+          modifier = Modifier.height(38.dp).testTag("reset_all_settings_button"),
         ) {
           Icon(
             imageVector = Icons.Filled.RestartAlt,
             contentDescription = null,
             tint = ArgCelesteBright,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
           )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Restablecer valores de fábrica", color = ArgCelesteBright)
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(
+            "Restablecer",
+            style = MaterialTheme.typography.labelMedium,
+            color = ArgCelesteBright,
+            maxLines = 1,
+          )
         }
       }
     }
@@ -939,35 +997,88 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun CompactFieldWithLabel(
+  label: String,
+  modifier: Modifier = Modifier,
+  helper: String? = null,
+  content: @Composable () -> Unit,
+) {
+  Column(
+    modifier = modifier,
+    verticalArrangement = Arrangement.spacedBy(3.dp),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelMedium,
+      fontWeight = FontWeight.SemiBold,
+      color = ArgCelesteBright,
+    )
+    content()
+    if (!helper.isNullOrBlank()) {
+      Text(
+        text = helper,
+        style = MaterialTheme.typography.labelSmall,
+        color = DarkTextSecondary,
+      )
+    }
+  }
+}
+
+@Composable
+private fun InlineLabeledFieldRow(
+  label: String,
+  field: @Composable () -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelMedium,
+      color = DarkTextSecondary,
+      fontWeight = FontWeight.Medium,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.width(104.dp),
+    )
+    Box(modifier = Modifier.weight(1f)) {
+      field()
+    }
+  }
+}
+
+@Composable
 private fun SettingsSectionCard(
   icon: ImageVector,
   title: String,
   subtitle: String,
   content: @Composable () -> Unit,
 ) {
-  MalvinasCard(contentPadding = PaddingValues(16.dp)) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  MalvinasCard(contentPadding = PaddingValues(11.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         MalvinasSectionIconBadge(
           icon = icon,
           tint = ArgCelesteBright,
           containerColor = Color(0xFF063A59),
-          size = 38.dp,
-          iconSize = 20.dp,
+          size = 30.dp,
+          iconSize = 16.dp,
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
           )
           Text(
             text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelMedium,
             color = DarkTextSecondary,
           )
         }
@@ -998,13 +1109,13 @@ private fun WhatsAppTemplateSectionCard(
     subtitle = subtitle,
   ) {
     Text(
-      text = "Tocá una variable para insertarla al final del mensaje:",
-      style = MaterialTheme.typography.labelMedium,
+      text = "Tocá una variable para insertarla al final:",
+      style = MaterialTheme.typography.labelSmall,
       color = DarkTextSecondary,
     )
     Row(
       modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       variables.forEach { token ->
         Surface(
@@ -1020,43 +1131,47 @@ private fun WhatsAppTemplateSectionCard(
           shape = MalvinasStyles.PillShape,
           color = Color(0xFF041427),
           border = BorderStroke(1.dp, ArgNightBorder),
-          modifier = Modifier.heightIn(min = 48.dp),
+          modifier = Modifier.heightIn(min = 28.dp),
         ) {
           Text(
             text = token,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
             fontWeight = FontWeight.SemiBold,
             color = ArgCelesteBright,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
           )
         }
       }
     }
 
-    OutlinedTextField(
-      value = template,
-      onValueChange = onTemplateChange,
-      label = { Text("Texto del mensaje (${template.length}/1500)") },
-      minLines = 5,
-      maxLines = 12,
-      shape = MalvinasStyles.FieldShape,
-      colors = MalvinasStyles.textFieldColors(),
-      modifier = Modifier.fillMaxWidth().testTag(inputTestTag),
-    )
+    CompactFieldWithLabel(
+      label = "Texto del mensaje (${template.length}/1500)",
+      modifier = Modifier.fillMaxWidth(),
+    ) {
+      MalvinasCompactTextField(
+        value = template,
+        onValueChange = onTemplateChange,
+        singleLine = false,
+        minLines = 4,
+        maxLines = 10,
+        minHeight = 82.dp,
+        modifier = Modifier.testTag(inputTestTag),
+      )
+    }
 
     Surface(
       modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(14.dp),
+      shape = RoundedCornerShape(10.dp),
       color = Color(0xFF042230),
       border = BorderStroke(1.dp, ArgNightBorder),
     ) {
       Column(
-        modifier = Modifier.padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
       ) {
         Text(
           text = "Vista previa",
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.Bold,
           color = ArgCelesteBright,
         )
@@ -1070,19 +1185,23 @@ private fun WhatsAppTemplateSectionCard(
 
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(7.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       MalvinasOutlinedCyanButton(
         text = "Restablecer",
         leadingIcon = Icons.Filled.RestartAlt,
         onClick = onResetTemplate,
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         modifier = Modifier.weight(1f).testTag(resetTestTag),
       )
       MalvinasCyanButton(
         text = "Probar WA",
         leadingIcon = Icons.AutoMirrored.Filled.Send,
         onClick = onTestWhatsApp,
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         modifier = Modifier.weight(1f).testTag(testWhatsAppTestTag),
       )
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.ui.components.MalvinasCompactTextField
 import com.example.ui.components.MalvinasStyles
 import com.example.ui.components.MalvinasWhatsAppButton
 import com.example.ui.theme.ArgCelesteBright
@@ -263,14 +265,8 @@ internal fun MalvinasLoginShell(
   var passwordVisible by remember { mutableStateOf(false) }
 
   MalvinasProTheme(darkTheme = true) {
-    val fieldShape = RoundedCornerShape(16.dp)
-    val buttonShape = RoundedCornerShape(16.dp)
-    val fieldColors =
-      MalvinasStyles.textFieldColors(
-        containerColor = Color(0xCC031426),
-        focusedBorderColor = ArgCelesteBright,
-        unfocusedBorderColor = Color(0xFF1D74B0),
-      )
+    val fieldShape = RoundedCornerShape(12.dp)
+    val buttonShape = RoundedCornerShape(12.dp)
 
     Box(
       modifier = Modifier.fillMaxSize().background(ArgNightBg),
@@ -303,18 +299,18 @@ internal fun MalvinasLoginShell(
           Modifier.fillMaxSize()
             .safeDrawingPadding()
             .imePadding()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
       ) {
         Column(
           modifier =
             Modifier.fillMaxWidth()
-              .widthIn(max = 440.dp)
+              .widthIn(max = 400.dp)
               .verticalScroll(rememberScrollState())
-              .padding(top = 44.dp, bottom = 28.dp),
+              .padding(top = 18.dp, bottom = 16.dp),
           horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-          Spacer(modifier = Modifier.height(22.dp))
+          Spacer(modifier = Modifier.height(6.dp))
 
           // Independent liquid chrome logo asset (transparent PNG, no rectangular container)
           Image(
@@ -322,45 +318,45 @@ internal fun MalvinasLoginShell(
             contentDescription = "Malvinas Pro Service",
             contentScale = ContentScale.Fit,
             modifier =
-              Modifier.fillMaxWidth(0.94f)
+              Modifier.fillMaxWidth(0.84f)
+                .heightIn(max = 265.dp)
                 .aspectRatio(CHROME_LOGO_ASPECT_RATIO),
           )
 
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
 
           Text(
             text = "Iniciar sesión",
             style =
               MaterialTheme.typography.displaySmall.copy(
-                fontSize = 31.sp,
+                fontSize = 26.sp,
+                lineHeight = 30.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.3).sp,
+                letterSpacing = (-0.2).sp,
               ),
             color = DarkTextPrimary,
             textAlign = TextAlign.Center,
           )
-          Spacer(modifier = Modifier.height(4.dp))
+          Spacer(modifier = Modifier.height(3.dp))
           Text(
             text = "Ingresá tu usuario y contraseña.",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
+            style =
+              MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Normal,
+              ),
             color = DarkTextPrimary.copy(alpha = 0.88f),
             textAlign = TextAlign.Center,
           )
 
-          Spacer(modifier = Modifier.height(22.dp))
+          Spacer(modifier = Modifier.height(14.dp))
 
-          OutlinedTextField(
+          MalvinasCompactTextField(
             value = username,
             onValueChange = onUsernameChange,
-            placeholder = { Text("Usuario", color = DarkTextPrimary.copy(alpha = 0.78f)) },
-            leadingIcon = {
-              Icon(
-                imageVector = Icons.Filled.Person,
-                contentDescription = null,
-                tint = ArgCelesteBright,
-                modifier = Modifier.size(22.dp),
-              )
-            },
+            placeholder = "Usuario",
+            leadingIcon = Icons.Filled.Person,
+            leadingIconTint = ArgCelesteBright,
             keyboardOptions =
               KeyboardOptions(
                 keyboardType = KeyboardType.Text,
@@ -368,33 +364,34 @@ internal fun MalvinasLoginShell(
               ),
             singleLine = true,
             enabled = !isLoading,
+            minHeight = 44.dp,
             shape = fieldShape,
-            colors = fieldColors,
+            containerColor = Color(0xCC031426),
+            focusedBorderColor = ArgCelesteBright,
+            unfocusedBorderColor = Color(0xFF1D74B0),
             modifier = Modifier.fillMaxWidth().testTag(usernameTestTag),
           )
 
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(10.dp))
 
-          OutlinedTextField(
+          MalvinasCompactTextField(
             value = password,
             onValueChange = onPasswordChange,
-            placeholder = { Text("Contraseña", color = DarkTextPrimary.copy(alpha = 0.78f)) },
-            leadingIcon = {
-              Icon(
-                imageVector = Icons.Filled.Lock,
-                contentDescription = null,
-                tint = ArgCelesteBright,
-                modifier = Modifier.size(22.dp),
-              )
-            },
-            trailingIcon = {
-              IconButton(onClick = { passwordVisible = !passwordVisible }) {
+            placeholder = "Contraseña",
+            leadingIcon = Icons.Filled.Lock,
+            leadingIconTint = ArgCelesteBright,
+            trailingContent = {
+              IconButton(
+                onClick = { passwordVisible = !passwordVisible },
+                modifier = Modifier.size(30.dp),
+              ) {
                 Icon(
                   imageVector =
                     if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
                   contentDescription =
                     if (passwordVisible) "Ocultar contraseña" else "Mostrar contraseña",
                   tint = ArgCelesteBright,
+                  modifier = Modifier.size(19.dp),
                 )
               }
             },
@@ -408,16 +405,19 @@ internal fun MalvinasLoginShell(
             keyboardActions = KeyboardActions(onDone = { onPrimarySubmit() }),
             singleLine = true,
             enabled = !isLoading,
+            minHeight = 44.dp,
             shape = fieldShape,
-            colors = fieldColors,
+            containerColor = Color(0xCC031426),
+            focusedBorderColor = ArgCelesteBright,
+            unfocusedBorderColor = Color(0xFF1D74B0),
             modifier = Modifier.fillMaxWidth().testTag(passwordTestTag),
           )
 
           if (errorMessage != null) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             Surface(
               modifier = Modifier.fillMaxWidth(),
-              shape = RoundedCornerShape(12.dp),
+              shape = RoundedCornerShape(10.dp),
               color = CoralContainerDark.copy(alpha = 0.92f),
               border = BorderStroke(1.dp, CoralExpense.copy(alpha = 0.65f)),
             ) {
@@ -425,19 +425,20 @@ internal fun MalvinasLoginShell(
                 text = errorMessage,
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFFFD8DE),
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier.padding(10.dp),
               )
             }
           }
 
-          Spacer(modifier = Modifier.height(18.dp))
+          Spacer(modifier = Modifier.height(14.dp))
 
           Button(
             onClick = onPrimarySubmit,
             enabled = !isLoading,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             modifier =
               Modifier.fillMaxWidth()
-                .height(54.dp)
+                .height(46.dp)
                 .testTag(primaryButtonTestTag),
             shape = buttonShape,
             colors =
@@ -450,42 +451,43 @@ internal fun MalvinasLoginShell(
           ) {
             if (isLoading) {
               CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
                 color = DarkTextOnCyan,
                 strokeWidth = 2.dp,
               )
-              Spacer(modifier = Modifier.width(10.dp))
+              Spacer(modifier = Modifier.width(8.dp))
               Text(
                 text = loadingLabel,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                 fontWeight = FontWeight.Bold,
               )
             } else {
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.Login,
                 contentDescription = null,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(19.dp),
               )
-              Spacer(modifier = Modifier.width(10.dp))
+              Spacer(modifier = Modifier.width(8.dp))
               Text(
                 text = "Ingresar",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                 fontWeight = FontWeight.Bold,
               )
             }
           }
 
-          Spacer(modifier = Modifier.height(14.dp))
+          Spacer(modifier = Modifier.height(10.dp))
 
           OutlinedButton(
             onClick = onRequestAccessClick,
             enabled = !isLoading,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             modifier =
               Modifier.fillMaxWidth()
-                .height(52.dp)
+                .height(44.dp)
                 .testTag(requestAccessTestTag),
             shape = buttonShape,
-            border = BorderStroke(1.5.dp, ArgCelesteBright),
+            border = BorderStroke(1.3.dp, ArgCelesteBright),
             colors =
               ButtonDefaults.outlinedButtonColors(
                 containerColor = Color(0x99031426),
@@ -495,18 +497,18 @@ internal fun MalvinasLoginShell(
             Icon(
               imageVector = Icons.Filled.PersonAdd,
               contentDescription = null,
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(18.dp),
             )
-            Spacer(modifier = Modifier.width(10.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Text(
               text = "Solicitar acceso",
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
               fontWeight = FontWeight.SemiBold,
             )
           }
 
           if (secondaryInfoError != null) {
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
               text = secondaryInfoError,
               style = MaterialTheme.typography.bodySmall,
@@ -516,11 +518,11 @@ internal fun MalvinasLoginShell(
             )
           }
 
-          Spacer(modifier = Modifier.height(20.dp))
+          Spacer(modifier = Modifier.height(14.dp))
 
           // Shield + vertical rule + PIN verification notice
           Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
           ) {
@@ -528,51 +530,51 @@ internal fun MalvinasLoginShell(
               imageVector = Icons.Filled.VerifiedUser,
               contentDescription = null,
               tint = ArgCelesteBright,
-              modifier = Modifier.size(32.dp),
+              modifier = Modifier.size(26.dp),
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Box(
               modifier =
                 Modifier.width(1.dp)
-                  .height(38.dp)
+                  .height(30.dp)
                   .background(DarkTextSecondary.copy(alpha = 0.55f)),
             )
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Text(
               text = "El administrador recibirá un PIN de 6 dígitos para verificar tu identidad.",
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 15.sp),
               color = DarkTextPrimary.copy(alpha = 0.90f),
               modifier = Modifier.weight(1f, fill = false),
             )
           }
 
           if (footerActionLabel != null && onFooterAction != null) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             OutlinedButton(
               onClick = onFooterAction,
               enabled = !isLoading,
               shape = buttonShape,
-              border = BorderStroke(1.3.dp, ArgCelesteBright.copy(alpha = 0.9f)),
+              border = BorderStroke(1.2.dp, ArgCelesteBright.copy(alpha = 0.9f)),
               colors =
                 ButtonDefaults.outlinedButtonColors(
                   containerColor = Color(0xAA031426),
                   contentColor = DarkTextPrimary,
                 ),
-              contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
               modifier =
                 Modifier.fillMaxWidth()
-                  .height(52.dp)
+                  .height(46.dp)
                   .let {
                     if (footerActionTestTag != null) it.testTag(footerActionTestTag) else it
                   },
             ) {
               if (showGoogleBadge) {
-                GoogleGMark(modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(12.dp))
+                GoogleGMark(modifier = Modifier.size(20.dp))
+                Spacer(modifier = Modifier.width(10.dp))
               }
               Text(
                 text = footerActionLabel,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = DarkTextPrimary,
                 maxLines = 1,

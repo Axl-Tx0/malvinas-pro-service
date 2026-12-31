@@ -53,12 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.FinancialTransaction
 import com.example.data.model.TransactionType
 import com.example.ui.components.MalvinasCard
 import com.example.ui.components.MalvinasCyanButton
 import com.example.ui.components.MalvinasGoldButton
 import com.example.ui.components.MalvinasGoldPillChip
+import com.example.ui.components.MalvinasInlineAddButton
 import com.example.ui.components.MalvinasOutlinedCyanButton
 import com.example.ui.components.MalvinasSubtleDivider
 import com.example.ui.components.MonthlyIncomeExpenseChartCard
@@ -93,6 +95,7 @@ fun FinancialSummaryScreen(
   onExportPdf: (FinancialExportRequest) -> Unit = {},
   onExportCsv: (FinancialExportRequest) -> Unit = {},
   onSharePdf: (FinancialExportRequest) -> Unit = {},
+  addButtonModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
   var monthsCount by remember { mutableIntStateOf(6) }
@@ -131,21 +134,40 @@ fun FinancialSummaryScreen(
 
   LazyColumn(
     modifier = modifier.fillMaxSize().background(ArgNightBg).testTag("financial_summary_screen"),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     item(key = "header", contentType = "header") {
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = "Resumen financiero",
-          style = MaterialTheme.typography.headlineMedium,
-          fontWeight = FontWeight.Bold,
-          color = DarkTextPrimary,
-        )
-        Text(
-          text = "Visualizá ingresos, gastos fijos y balance mensual",
-          style = MaterialTheme.typography.bodyMedium,
-          color = DarkTextSecondary,
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+          Text(
+            text = "Resumen financiero",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            color = DarkTextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = "Ingresos, gastos fijos y balance mensual",
+            style = MaterialTheme.typography.bodySmall,
+            color = DarkTextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        MalvinasInlineAddButton(
+          text = "Movimiento",
+          onClick = onAddTransaction,
+          minHeight = 31.dp,
+          modifier = addButtonModifier,
         )
       }
     }
@@ -153,7 +175,7 @@ fun FinancialSummaryScreen(
     item(key = "range_chips", contentType = "filters") {
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         MalvinasGoldPillChip(
           label = "Últimos 6 meses",
@@ -184,18 +206,18 @@ fun FinancialSummaryScreen(
       val activeFixedTotal = remember(activeFixed) { activeFixed.sumOf { it.amount } }
       MalvinasCard(
         modifier = Modifier.testTag("financial_recurring_expenses_card"),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(11.dp),
       ) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.Repeat,
             contentDescription = null,
             tint = CoralExpense,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(22.dp),
           )
           Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -213,12 +235,12 @@ fun FinancialSummaryScreen(
                 } else {
                   "${activeFixed.size} activo(s) · ${Formatters.formatCurrency(activeFixedTotal)}/mes · Todo registrado este mes"
                 },
-              style = MaterialTheme.typography.bodySmall,
+              style = MaterialTheme.typography.labelSmall,
               color = DarkTextSecondary,
             )
           }
         }
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         MalvinasGoldButton(
           text =
             if (data.summary.pendingRecurringExpensesCount > 0) {
@@ -228,6 +250,7 @@ fun FinancialSummaryScreen(
             },
           leadingIcon = Icons.Filled.Repeat,
           onClick = onOpenRecurringExpenses,
+          minHeight = 34.dp,
           modifier = Modifier.fillMaxWidth().testTag("financial_manage_recurring_button"),
         )
       }
@@ -311,7 +334,7 @@ private fun PeriodTotalsCard(
     modifier =
       Modifier.testTag("financial_summary_totals_card")
         .semantics(mergeDescendants = true) { contentDescription = cardSummaryDescription },
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(11.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -320,7 +343,7 @@ private fun PeriodTotalsCard(
     ) {
       Text(
         text = "Acumulado ($monthsCount meses)",
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.labelLarge,
         color = DarkTextPrimary,
       )
       if (totalIncome > 0.0) {
@@ -330,15 +353,15 @@ private fun PeriodTotalsCard(
           border = BorderStroke(1.dp, netColor.copy(alpha = 0.35f)),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Icon(
               imageVector = Icons.Filled.Savings,
               contentDescription = null,
               tint = netColor,
-              modifier = Modifier.size(14.dp),
+              modifier = Modifier.size(12.dp),
             )
             Text(
               text = "Margen $savingsRate%",
@@ -351,7 +374,7 @@ private fun PeriodTotalsCard(
       }
     }
 
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(3.dp))
 
     Text(
       text = Formatters.formatCurrency(netBalance),
@@ -362,11 +385,11 @@ private fun PeriodTotalsCard(
       overflow = TextOverflow.Ellipsis,
     )
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(9.dp))
 
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       TotalMetricTile(
         label = "Ingresos totales",
@@ -399,13 +422,13 @@ private fun TotalMetricTile(
 ) {
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(14.dp),
+    shape = RoundedCornerShape(10.dp),
     color = containerColor.copy(alpha = 0.85f),
     border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
   ) {
     Column(
-      modifier = Modifier.padding(12.dp),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -415,7 +438,7 @@ private fun TotalMetricTile(
           imageVector = icon,
           contentDescription = null,
           tint = accentColor,
-          modifier = Modifier.size(14.dp),
+          modifier = Modifier.size(13.dp),
         )
         Text(
           text = label,
@@ -439,15 +462,15 @@ private fun TotalMetricTile(
 
 @Composable
 private fun CategoryBreakdownCard(categories: List<CategoryBreakdown>) {
-  MalvinasCard(contentPadding = PaddingValues(16.dp)) {
+  MalvinasCard(contentPadding = PaddingValues(11.dp)) {
     Text(
       text = "Principales categorías",
       style = MaterialTheme.typography.titleLarge,
       fontWeight = FontWeight.Bold,
       color = DarkTextPrimary,
     )
-    Spacer(modifier = Modifier.height(12.dp))
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Spacer(modifier = Modifier.height(7.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
       categories.forEach { cat ->
         val barColor = if (cat.isIncome) EmeraldIncome else CoralExpense
         val typeLabel = if (cat.isIncome) "Ingreso" else "Gasto"
@@ -458,7 +481,7 @@ private fun CategoryBreakdownCard(categories: List<CategoryBreakdown>) {
               contentDescription =
                 "${cat.name} ($typeLabel): ${Formatters.formatCurrency(cat.amount)}, $pct%"
             },
-          verticalArrangement = Arrangement.spacedBy(5.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -467,24 +490,24 @@ private fun CategoryBreakdownCard(categories: List<CategoryBreakdown>) {
           ) {
             Text(
               text = "${cat.name} · $typeLabel",
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.bodySmall,
               fontWeight = FontWeight.SemiBold,
               color = DarkTextPrimary,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
               modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
               text = "${Formatters.formatCurrency(cat.amount)} ($pct%)",
-              style = MaterialTheme.typography.labelLarge,
+              style = MaterialTheme.typography.labelMedium,
               color = barColor,
               fontWeight = FontWeight.Bold,
             )
           }
           LinearProgressIndicator(
             progress = { cat.share.coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(5.dp)),
+            modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)),
             color = barColor,
             trackColor = barColor.copy(alpha = 0.16f),
           )
@@ -503,7 +526,7 @@ private fun MonthlyDetailTableCard(
   val yearLabel =
     points.firstOrNull()?.monthKey?.take(4).orEmpty()
 
-  MalvinasCard(contentPadding = PaddingValues(16.dp)) {
+  MalvinasCard(contentPadding = PaddingValues(11.dp)) {
     Row(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.SpaceBetween,
@@ -518,42 +541,42 @@ private fun MonthlyDetailTableCard(
       if (yearLabel.isNotBlank()) {
         Text(
           text = yearLabel,
-          style = MaterialTheme.typography.bodyMedium,
+          style = MaterialTheme.typography.labelMedium,
           color = DarkTextSecondary,
         )
       }
     }
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(6.dp))
 
     // Table header
     Row(
-      modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 6.dp),
+      modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 5.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Text(
         text = "Mes",
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
         color = DarkTextSecondary,
         modifier = Modifier.weight(1.1f),
       )
       Text(
         text = "Ingresos",
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
         color = DarkTextSecondary,
         textAlign = TextAlign.End,
         modifier = Modifier.weight(1f),
       )
       Text(
         text = "Gastos",
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
         color = DarkTextSecondary,
         textAlign = TextAlign.End,
         modifier = Modifier.weight(0.95f),
       )
       Text(
         text = "Balance",
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelSmall,
         color = DarkTextSecondary,
         textAlign = TextAlign.End,
         modifier = Modifier.weight(1f),
@@ -573,16 +596,16 @@ private fun MonthlyDetailTableCard(
       Row(
         modifier =
           Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (isSelected) Color(0xFF0D2D4C) else Color.Transparent)
             .clickable(role = Role.Button, onClick = { onSelectMonth(point.monthKey) })
             .semantics(mergeDescendants = true) { contentDescription = rowDescription }
-            .padding(vertical = 10.dp, horizontal = 6.dp),
+            .padding(vertical = 5.dp, horizontal = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
           text = monthOnly,
-          style = MaterialTheme.typography.bodyMedium,
+          style = MaterialTheme.typography.bodySmall,
           fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
           color = DarkTextPrimary,
           maxLines = 1,
@@ -591,7 +614,7 @@ private fun MonthlyDetailTableCard(
         )
         Text(
           text = Formatters.formatCurrency(point.totalIncome),
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
           color = EmeraldIncome,
           textAlign = TextAlign.End,
@@ -600,7 +623,7 @@ private fun MonthlyDetailTableCard(
         )
         Text(
           text = Formatters.formatCurrency(point.totalExpenses),
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
           color = CoralExpense,
           textAlign = TextAlign.End,
@@ -609,7 +632,7 @@ private fun MonthlyDetailTableCard(
         )
         Text(
           text = Formatters.formatCurrency(point.netBalance),
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.Bold,
           color = if (point.netBalance >= 0) ArgCelesteBright else CoralExpense,
           textAlign = TextAlign.End,
@@ -632,17 +655,17 @@ private fun EmptyFinancialChartCard(
   monthsCount: Int,
   onAddTransaction: () -> Unit,
 ) {
-  MalvinasCard(contentPadding = PaddingValues(28.dp)) {
+  MalvinasCard(contentPadding = PaddingValues(18.dp)) {
     Column(
       modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Icon(
         imageVector = Icons.Filled.BarChart,
         contentDescription = null,
         tint = ArgCelesteBright,
-        modifier = Modifier.size(42.dp),
+        modifier = Modifier.size(34.dp),
       )
       Text(
         text = "Sin movimientos para graficar",
@@ -653,15 +676,16 @@ private fun EmptyFinancialChartCard(
       Text(
         text =
           "No hay ingresos ni gastos registrados en los últimos $monthsCount meses ($scopeLabel).",
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = DarkTextSecondary,
         textAlign = TextAlign.Center,
       )
-      Spacer(modifier = Modifier.height(4.dp))
+      Spacer(modifier = Modifier.height(2.dp))
       MalvinasCyanButton(
         text = "Agregar movimiento",
         leadingIcon = Icons.Filled.Add,
         onClick = onAddTransaction,
+        minHeight = 36.dp,
         modifier = Modifier.testTag("financial_empty_add_button"),
       )
     }
@@ -677,7 +701,7 @@ private fun ExportBalanceCard(
 ) {
   MalvinasCard(
     modifier = Modifier.testTag("financial_export_card"),
-    contentPadding = PaddingValues(16.dp),
+    contentPadding = PaddingValues(11.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -692,42 +716,47 @@ private fun ExportBalanceCard(
       )
       Text(
         text = "$txCount movimientos",
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.labelSmall,
         color = DarkTextSecondary,
       )
     }
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(8.dp))
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       MalvinasGoldButton(
         text = "Guardar PDF",
         leadingIcon = Icons.Filled.PictureAsPdf,
         onClick = onExportPdf,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(9.dp),
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
         modifier = Modifier.weight(1f).testTag("financial_export_pdf_button"),
       )
       MalvinasOutlinedCyanButton(
         text = "Excel (CSV)",
         leadingIcon = Icons.Filled.TableChart,
         onClick = onExportCsv,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(9.dp),
         borderColor = ArgNightBorder,
         contentColor = DarkTextPrimary,
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
         modifier = Modifier.weight(1f).testTag("financial_export_csv_button"),
       )
+      MalvinasOutlinedCyanButton(
+        text = "Compartir",
+        leadingIcon = Icons.Filled.Share,
+        onClick = onSharePdf,
+        shape = RoundedCornerShape(9.dp),
+        borderColor = ArgNightBorder,
+        contentColor = ArgCelesteBright,
+        minHeight = 34.dp,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
+        modifier = Modifier.weight(1f).testTag("financial_share_pdf_button"),
+      )
     }
-    Spacer(modifier = Modifier.height(8.dp))
-    MalvinasOutlinedCyanButton(
-      text = "Compartir reporte PDF",
-      leadingIcon = Icons.Filled.Share,
-      onClick = onSharePdf,
-      shape = RoundedCornerShape(12.dp),
-      borderColor = ArgNightBorder,
-      contentColor = ArgCelesteBright,
-      modifier = Modifier.fillMaxWidth().testTag("financial_share_pdf_button"),
-    )
   }
 }
 

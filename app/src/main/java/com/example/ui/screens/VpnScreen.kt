@@ -96,8 +96,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.VpnAccount
+import com.example.ui.components.MalvinasCompactTextField
 import com.example.ui.components.MalvinasGoldPillChip
+import com.example.ui.components.MalvinasInlineAddButton
 import com.example.ui.components.MalvinasStyles
 import com.example.ui.components.MalvinasWhatsAppButton
 import com.example.ui.theme.ArgCelesteBright
@@ -173,13 +176,13 @@ private data class VpnCardUiModel(
   val phoneDigits: String,
 )
 
-private val VpnCardShape = RoundedCornerShape(18.dp)
-private val VpnSearchShape = RoundedCornerShape(14.dp)
-private val VpnActionShape = RoundedCornerShape(12.dp)
+private val VpnCardShape = RoundedCornerShape(14.dp)
+private val VpnSearchShape = RoundedCornerShape(10.dp)
+private val VpnActionShape = RoundedCornerShape(9.dp)
 private val VpnBadgeShape = RoundedCornerShape(50)
 private val VpnTagShape = RoundedCornerShape(999.dp)
-private val VpnCompactButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-private val VpnToolbarButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+private val VpnCompactButtonPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)
+private val VpnToolbarButtonPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
 
 internal fun buildVpnSearchBlob(vpn: VpnAccount): String =
   Formatters.normalizeForSearch(
@@ -229,6 +232,7 @@ internal fun matchesVpnSearchQuery(
 fun VpnScreen(
   data: DashboardData,
   hasNotificationPermission: Boolean,
+  onAddVpn: () -> Unit = {},
   onRequestNotificationPermission: () -> Unit,
   onTogglePaid: (VpnAccount, Boolean) -> Unit,
   onRenew30Days: (VpnAccount) -> Unit,
@@ -249,6 +253,7 @@ fun VpnScreen(
   onBatchRenewVpns: (List<VpnAccount>) -> Unit = {},
   onOpenBulkPriceUpdate: (Set<String>) -> Unit = {},
   onBatchUpdateSegment: (List<VpnAccount>, String, Boolean) -> Unit = { _, _, _ -> },
+  addButtonModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by rememberSaveable { mutableStateOf(VpnFilter.ALL) }
@@ -456,13 +461,13 @@ fun VpnScreen(
   Column(modifier = modifier.fillMaxSize().background(ArgNightBg)) {
     // Pinned header + search bar + compact sort/view/CSV toolbar
     Column(
-      modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Text(
           text = "Clientes",
@@ -480,40 +485,44 @@ fun VpnScreen(
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
           )
         }
+        Spacer(modifier = Modifier.weight(1f))
+        MalvinasInlineAddButton(
+          text = "Cliente",
+          onClick = onAddVpn,
+          minHeight = 31.dp,
+          modifier = addButtonModifier,
+        )
       }
 
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = searchQuery,
         onValueChange = { if (it.length <= 80) searchQuery = it },
         modifier = Modifier.fillMaxWidth().testTag("vpn_search_input"),
-        placeholder = { Text("Buscar por nombre, @usuario, plan, etiqueta o tel.") },
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.Filled.Search,
-            contentDescription = "Buscar cliente",
-            tint = ArgCelesteBright,
-          )
-        },
-        trailingIcon = {
+        placeholder = "Buscar por nombre, @usuario, plan, etiqueta o tel.",
+        leadingIcon = Icons.Filled.Search,
+        trailingContent =
           if (searchQuery.isNotEmpty()) {
-            IconButton(
-              onClick = { searchQuery = "" },
-              modifier = Modifier.testTag("vpn_search_clear_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Limpiar búsqueda",
-                tint = DarkTextSecondary,
-              )
+            {
+              IconButton(
+                onClick = { searchQuery = "" },
+                modifier = Modifier.size(26.dp).testTag("vpn_search_clear_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = "Limpiar búsqueda",
+                  tint = DarkTextSecondary,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             }
-          }
-        },
-        singleLine = true,
+          } else {
+            null
+          },
+        minHeight = 38.dp,
         shape = VpnSearchShape,
-        colors = MalvinasStyles.textFieldColors(),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
       )
@@ -527,14 +536,14 @@ fun VpnScreen(
         Box(modifier = Modifier.weight(1f)) {
           OutlinedButton(
             onClick = { showSortMenu = true },
-            modifier = Modifier.fillMaxWidth().testTag("vpn_sort_button"),
+            modifier = Modifier.fillMaxWidth().height(34.dp).testTag("vpn_sort_button"),
             shape = VpnActionShape,
             contentPadding = VpnToolbarButtonPadding,
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Filled.Sort,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
@@ -576,7 +585,7 @@ fun VpnScreen(
               isCompactMode = false
               expandedCardIds = emptySet()
             },
-            modifier = Modifier.testTag("vpn_view_mode_toggle"),
+            modifier = Modifier.height(34.dp).testTag("vpn_view_mode_toggle"),
             shape = VpnActionShape,
             contentPadding = VpnToolbarButtonPadding,
             colors =
@@ -588,7 +597,7 @@ fun VpnScreen(
             Icon(
               imageVector = Icons.Filled.ViewHeadline,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text("Compacta", style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -599,14 +608,14 @@ fun VpnScreen(
               isCompactMode = true
               expandedCardIds = emptySet()
             },
-            modifier = Modifier.testTag("vpn_view_mode_toggle"),
+            modifier = Modifier.height(34.dp).testTag("vpn_view_mode_toggle"),
             shape = VpnActionShape,
             contentPadding = VpnToolbarButtonPadding,
           ) {
             Icon(
               imageVector = Icons.Filled.ViewAgenda,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text("Completa", style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -616,14 +625,14 @@ fun VpnScreen(
         Box {
           OutlinedButton(
             onClick = { showCsvMenu = true },
-            modifier = Modifier.testTag("vpn_csv_menu_button"),
+            modifier = Modifier.height(34.dp).testTag("vpn_csv_menu_button"),
             shape = VpnActionShape,
             contentPadding = VpnToolbarButtonPadding,
           ) {
             Icon(
               imageVector = Icons.Filled.ImportExport,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text("CSV", style = MaterialTheme.typography.labelMedium, maxLines = 1)
@@ -851,8 +860,8 @@ fun VpnScreen(
     LazyColumn(
       state = listState,
       modifier = Modifier.fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-      verticalArrangement = Arrangement.spacedBy(if (isCompactMode) 8.dp else 10.dp),
+      contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(if (isCompactMode) 6.dp else 8.dp),
     ) {
       if (!isSearching && !hasNotificationPermission) {
         item(key = "notif_banner", contentType = "banner") {
@@ -912,15 +921,15 @@ fun VpnScreen(
             shape = VpnCardShape,
           ) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 8.dp),
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              horizontalArrangement = Arrangement.spacedBy(9.dp),
             ) {
               Icon(
                 imageVector = Icons.Filled.NotificationsActive,
                 contentDescription = null,
                 tint = ArgSolGold,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(22.dp),
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -931,7 +940,7 @@ fun VpnScreen(
                 )
                 Text(
                   text = "${nextPromise.vpn.clientName} · ${nextPromise.formattedAmount} · $timingLabel",
-                  style = MaterialTheme.typography.bodySmall,
+                  style = MaterialTheme.typography.labelSmall,
                   color = Color(0xFFFFE599),
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
@@ -945,15 +954,16 @@ fun VpnScreen(
                     containerColor = ArgSolGold,
                     contentColor = Color(0xFF1F1600),
                   ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
+                modifier = Modifier.height(32.dp),
               ) {
                 Icon(
                   imageVector = Icons.AutoMirrored.Filled.Send,
                   contentDescription = null,
-                  modifier = Modifier.size(16.dp),
+                  modifier = Modifier.size(14.dp),
                 )
-                Spacer(modifier = Modifier.width(5.dp))
-                Text("Cobrar", fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Cobrar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
               }
             }
           }
@@ -1013,12 +1023,12 @@ fun VpnScreen(
         item(key = "quick_actions_row", contentType = "action") {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             FilledTonalButton(
               onClick = onOpenGroupBroadcast,
-              modifier = Modifier.testTag("vpn_open_group_broadcast_button"),
-              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.height(32.dp).testTag("vpn_open_group_broadcast_button"),
+              shape = RoundedCornerShape(9.dp),
               border = BorderStroke(1.dp, ArgSolBorder.copy(alpha = 0.7f)),
               contentPadding = VpnCompactButtonPadding,
               colors =
@@ -1031,11 +1041,12 @@ fun VpnScreen(
                 imageVector = Icons.Filled.Groups,
                 contentDescription = null,
                 tint = Color(0xFFFFE599),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(15.dp),
               )
-              Spacer(modifier = Modifier.width(6.dp))
+              Spacer(modifier = Modifier.width(4.dp))
               Text(
                 text = "Grupo",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
               )
@@ -1043,8 +1054,8 @@ fun VpnScreen(
 
             FilledTonalButton(
               onClick = onOpenReferrals,
-              modifier = Modifier.testTag("vpn_open_referrals_button"),
-              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.height(32.dp).testTag("vpn_open_referrals_button"),
+              shape = RoundedCornerShape(9.dp),
               border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.65f)),
               contentPadding = VpnCompactButtonPadding,
               colors =
@@ -1057,13 +1068,14 @@ fun VpnScreen(
                 imageVector = Icons.Filled.EmojiEvents,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(15.dp),
               )
-              Spacer(modifier = Modifier.width(6.dp))
+              Spacer(modifier = Modifier.width(4.dp))
               Text(
                 text =
                   if (data.summary.vpnReferredCount > 0) "Referidos (${data.summary.vpnReferredCount})"
                   else "Referidos",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
               )
@@ -1072,8 +1084,8 @@ fun VpnScreen(
             if (data.summary.vpnUnpaidCount > 0) {
               FilledTonalButton(
                 onClick = onOpenQuickCollection,
-                modifier = Modifier.testTag("vpn_open_quick_collection_button"),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(32.dp).testTag("vpn_open_quick_collection_button"),
+                shape = RoundedCornerShape(9.dp),
                 border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.45f)),
                 contentPadding = VpnCompactButtonPadding,
                 colors =
@@ -1086,11 +1098,12 @@ fun VpnScreen(
                   imageVector = Icons.Filled.RocketLaunch,
                   contentDescription = null,
                   tint = ArgCelesteBright,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(15.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                   text = "Cobranza (${data.summary.vpnUnpaidCount})",
+                  style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                   fontWeight = FontWeight.Bold,
                   maxLines = 1,
                 )
@@ -1110,8 +1123,8 @@ fun VpnScreen(
                     isBatchMode = true
                   }
                 },
-                modifier = Modifier.testTag("vpn_toggle_batch_mode_button"),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(32.dp).testTag("vpn_toggle_batch_mode_button"),
+                shape = RoundedCornerShape(9.dp),
                 border = BorderStroke(1.dp, if (isBatchMode) ArgCelesteBright else ArgNightBorder),
                 contentPadding = VpnCompactButtonPadding,
                 colors =
@@ -1123,11 +1136,12 @@ fun VpnScreen(
                 Icon(
                   imageVector = Icons.Filled.Checklist,
                   contentDescription = null,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(15.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                   text = if (isBatchMode) "Cerrar lote" else "Lote",
+                  style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                   fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                 )
@@ -1135,8 +1149,8 @@ fun VpnScreen(
 
               OutlinedButton(
                 onClick = { onOpenBulkPriceUpdate(emptySet()) },
-                modifier = Modifier.testTag("vpn_open_bulk_price_button"),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(32.dp).testTag("vpn_open_bulk_price_button"),
+                shape = RoundedCornerShape(9.dp),
                 border = BorderStroke(1.dp, ArgNightBorder),
                 contentPadding = VpnCompactButtonPadding,
               ) {
@@ -1144,11 +1158,12 @@ fun VpnScreen(
                   imageVector = Icons.Filled.PriceChange,
                   contentDescription = null,
                   tint = ArgCelesteBright,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(15.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                   text = "Precios",
+                  style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                   fontWeight = FontWeight.SemiBold,
                   color = DarkTextPrimary,
                   maxLines = 1,
@@ -1623,8 +1638,8 @@ private fun VpnAccountCard(
         )
         .border(if (isBatchMode && isSelectedForBatch) 1.5.dp else 1.dp, borderColor, VpnCardShape)
         .let { base -> if (isBatchMode) base.clickable(onClick = onToggleBatchSelect) else base }
-        .padding(14.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+        .padding(10.dp),
+    verticalArrangement = Arrangement.spacedBy(7.dp),
   ) {
     Row(
       modifier =
@@ -1708,11 +1723,12 @@ private fun VpnAccountCard(
       Box(
         modifier =
           Modifier.background(statusBg, VpnBadgeShape)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 9.dp, vertical = 3.dp),
       ) {
         Text(
           text = item.statusLabel,
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
+          fontWeight = FontWeight.SemiBold,
           color = statusFg,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -1849,22 +1865,27 @@ private fun VpnAccountCard(
         ) {
           Button(
             onClick = { onRenew30Days(vpn) },
-            modifier = Modifier.weight(1.08f).heightIn(min = 48.dp).testTag("vpn_renew_button_${vpn.id}"),
+            modifier = Modifier.weight(1.08f).height(34.dp).testTag("vpn_renew_button_${vpn.id}"),
             shape = RoundedCornerShape(50),
             colors =
               ButtonDefaults.buttonColors(
                 containerColor = ArgCelesteBright,
                 contentColor = DarkTextOnCyan,
               ),
-            contentPadding = VpnCompactButtonPadding,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
           ) {
             Icon(
               imageVector = Icons.Filled.Autorenew,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Cobrar +${defaultVpnDays}d", maxLines = 1, fontWeight = FontWeight.Bold)
+            Text(
+              "Cobrar +${defaultVpnDays}d",
+              style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+              maxLines = 1,
+              fontWeight = FontWeight.Bold,
+            )
           }
 
           MalvinasWhatsAppButton(
@@ -1872,30 +1893,33 @@ private fun VpnAccountCard(
             leadingIcon = Icons.AutoMirrored.Filled.Send,
             onClick = { onSendWhatsApp(vpn) },
             shape = RoundedCornerShape(50),
-            minHeight = 48.dp,
-            modifier = Modifier.weight(0.95f).testTag("vpn_whatsapp_button_${vpn.id}"),
+            minHeight = 34.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.weight(0.95f).height(34.dp).testTag("vpn_whatsapp_button_${vpn.id}"),
           )
 
           IconButton(
             onClick = { onSendPaymentInfo(vpn) },
-            modifier = Modifier.testTag("vpn_payment_info_button_${vpn.id}"),
+            modifier = Modifier.size(34.dp).testTag("vpn_payment_info_button_${vpn.id}"),
           ) {
             Icon(
               imageVector = Icons.Filled.AccountBalance,
               contentDescription = "Enviar datos de usuario y cobro (Alias / CBU)",
               tint = ArgCelesteBright,
+              modifier = Modifier.size(19.dp),
             )
           }
 
           Box {
             IconButton(
               onClick = { showOverflowMenu = true },
-              modifier = Modifier.testTag("vpn_more_menu_${vpn.id}"),
+              modifier = Modifier.size(34.dp).testTag("vpn_more_menu_${vpn.id}"),
             ) {
               Icon(
                 imageVector = Icons.Filled.MoreVert,
                 contentDescription = "Más acciones del cliente",
                 tint = colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(19.dp),
               )
             }
             DropdownMenu(

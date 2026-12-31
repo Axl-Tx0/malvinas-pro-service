@@ -445,16 +445,16 @@ fun AppLockSettingsCard(
 
   com.example.ui.components.MalvinasCard(
     modifier = modifier.testTag("settings_app_lock_card"),
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 11.dp, vertical = 9.dp),
   ) {
     Column(
       modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
       ) {
         com.example.ui.components.MalvinasSectionIconBadge(
           icon = if (config.enabled) Icons.Filled.Shield else Icons.Filled.LockOpen,
@@ -464,24 +464,28 @@ fun AppLockSettingsCard(
           containerColor =
             if (config.enabled) com.example.ui.theme.EmeraldContainerDark
             else com.example.ui.theme.ArgNightSurfaceVariant,
+          size = 30.dp,
+          iconSize = 16.dp,
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = "Bloqueo al abrir",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = com.example.ui.theme.DarkTextPrimary,
           )
           Text(
             text =
               if (config.enabled) {
-                "Protección activa · PIN de ${config.pinLength} dígitos" +
+                "Activo · PIN ${config.pinLength} dígitos" +
                   if (config.biometricEnabled) " + biometría." else "."
               } else {
-                "PIN o huella para proteger tus saldos y clientes."
+                "PIN o huella para proteger tus saldos."
               },
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelMedium,
             color = com.example.ui.theme.DarkTextSecondary,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
           )
         }
         if (!config.enabled) {
@@ -489,6 +493,8 @@ fun AppLockSettingsCard(
             text = "Activar",
             leadingIcon = Icons.Filled.Lock,
             onClick = { showPinDialog = true },
+            minHeight = 30.dp,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 3.dp),
             modifier = Modifier.testTag("settings_enable_app_lock_button"),
           )
         }
@@ -501,7 +507,7 @@ fun AppLockSettingsCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
               Text(
                 text = "Desbloquear con huella / rostro",
                 style = MaterialTheme.typography.titleSmall,
@@ -509,8 +515,8 @@ fun AppLockSettingsCard(
                 color = com.example.ui.theme.DarkTextPrimary,
               )
               Text(
-                text = "Usa el lector biométrico de tu teléfono antes de pedir el PIN.",
-                style = MaterialTheme.typography.bodySmall,
+                text = "Usa el lector biométrico antes de pedir el PIN.",
+                style = MaterialTheme.typography.labelMedium,
                 color = com.example.ui.theme.DarkTextSecondary,
               )
             }
@@ -534,12 +540,12 @@ fun AppLockSettingsCard(
 
         Text(
           text = "Bloquear automáticamente al volver del fondo:",
-          style = MaterialTheme.typography.labelMedium,
+          style = MaterialTheme.typography.labelSmall,
           color = com.example.ui.theme.DarkTextSecondary,
         )
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           BG_DELAY_OPTIONS.forEach { (seconds, label) ->
             com.example.ui.components.MalvinasGoldPillChip(
@@ -549,32 +555,42 @@ fun AppLockSettingsCard(
                 AppLockStore.setBackgroundLockSeconds(context, seconds)
                 config = AppLockStore.getConfig(context)
               },
+              horizontalPadding = 10.dp,
+              verticalPadding = 3.dp,
+              minHeight = 28.dp,
             )
           }
         }
 
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
           com.example.ui.components.MalvinasOutlinedCyanButton(
             text = "Cambiar PIN",
             onClick = { showPinDialog = true },
+            minHeight = 34.dp,
             modifier = Modifier.weight(1f),
           )
           com.example.ui.components.MalvinasCyanButton(
             text = "Bloquear",
             leadingIcon = Icons.Filled.Lock,
             onClick = lockAppNow,
+            minHeight = 34.dp,
             modifier = Modifier.weight(1f).testTag("settings_lock_now_button"),
           )
         }
 
         TextButton(
           onClick = { showDisableDialog = true },
-          modifier = Modifier.align(Alignment.End),
+          contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+          modifier = Modifier.align(Alignment.End).height(30.dp),
         ) {
-          Text("Desactivar bloqueo", color = com.example.ui.theme.CoralExpense)
+          Text(
+            "Desactivar bloqueo",
+            style = MaterialTheme.typography.labelMedium,
+            color = com.example.ui.theme.CoralExpense,
+          )
         }
       }
     }

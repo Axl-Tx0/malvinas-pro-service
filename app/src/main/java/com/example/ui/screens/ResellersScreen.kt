@@ -62,10 +62,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.Reseller
 import com.example.ui.components.MalvinasCard
+import com.example.ui.components.MalvinasCompactTextField
 import com.example.ui.components.MalvinasGoldButton
 import com.example.ui.components.MalvinasGoldPillChip
+import com.example.ui.components.MalvinasInlineAddButton
 import com.example.ui.components.MalvinasSectionIconBadge
 import com.example.ui.components.MalvinasStyles
 import com.example.ui.components.MalvinasWhatsAppButton
@@ -114,6 +117,7 @@ private data class ResellerCardUiModel(
 @Composable
 fun ResellersScreen(
   data: DashboardData,
+  onAddReseller: () -> Unit = {},
   onAdjustCredits: (Reseller, Long) -> Unit,
   onRenew30Days: (Reseller) -> Unit,
   onSendWhatsApp: (Reseller) -> Unit,
@@ -121,6 +125,7 @@ fun ResellersScreen(
   onSendPaymentInfo: (Reseller) -> Unit = {},
   onEditReseller: (Reseller) -> Unit,
   onDeleteReseller: (Reseller) -> Unit,
+  addButtonModifier: Modifier = Modifier,
   modifier: Modifier = Modifier,
 ) {
   var selectedFilter by remember { mutableStateOf(ResellerFilter.ALL) }
@@ -210,48 +215,56 @@ fun ResellersScreen(
   LazyColumn(
     state = listState,
     modifier = modifier.fillMaxSize().background(ArgNightBg),
-    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
+    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     item(key = "header_title") {
-      Text(
-        text = "Revendedores",
-        style = MaterialTheme.typography.headlineMedium,
-        fontWeight = FontWeight.Bold,
-        color = DarkTextPrimary,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "Revendedores",
+          style = MaterialTheme.typography.headlineMedium,
+          fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
+        )
+        MalvinasInlineAddButton(
+          text = "Revendedor",
+          onClick = onAddReseller,
+          minHeight = 31.dp,
+          modifier = addButtonModifier,
+        )
+      }
     }
 
     item(key = "resellers_search", contentType = "search") {
-      OutlinedTextField(
+      MalvinasCompactTextField(
         value = searchQuery,
         onValueChange = { if (it.length <= 80) searchQuery = it },
         modifier = Modifier.fillMaxWidth().testTag("resellers_search_input"),
-        placeholder = { Text("Buscar por nombre, teléfono o notas") },
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.Filled.Search,
-            contentDescription = "Buscar revendedor",
-            tint = ArgCelesteBright,
-          )
-        },
-        trailingIcon = {
+        placeholder = "Buscar por nombre, teléfono o notas",
+        leadingIcon = Icons.Filled.Search,
+        trailingContent =
           if (searchQuery.isNotEmpty()) {
-            IconButton(
-              onClick = { searchQuery = "" },
-              modifier = Modifier.testTag("resellers_search_clear_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Close,
-                contentDescription = "Limpiar búsqueda",
-                tint = DarkTextSecondary,
-              )
+            {
+              IconButton(
+                onClick = { searchQuery = "" },
+                modifier = Modifier.size(26.dp).testTag("resellers_search_clear_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Close,
+                  contentDescription = "Limpiar búsqueda",
+                  tint = DarkTextSecondary,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
             }
-          }
-        },
-        singleLine = true,
-        shape = MalvinasStyles.FieldShape,
-        colors = MalvinasStyles.textFieldColors(),
+          } else {
+            null
+          },
+        minHeight = 38.dp,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
       )
@@ -271,12 +284,12 @@ fun ResellersScreen(
           modifier = Modifier.testTag("resellers_urgent_banner"),
           containerColor = EmeraldContainerDark,
           borderColor = EmeraldIncome.copy(alpha = 0.55f),
-          contentPadding = PaddingValues(14.dp),
+          contentPadding = PaddingValues(11.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(
@@ -287,26 +300,28 @@ fun ResellersScreen(
               )
               Text(
                 text = "Próximo: ${nextUrgent.reseller.name} · ${nextUrgent.totalFormatted} ($expDate)",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = Color(0xFFA7EFC8),
               )
             }
             Button(
               onClick = { onSendWhatsApp(nextUrgent.reseller) },
               shape = RoundedCornerShape(50),
+              contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp),
               colors =
                 ButtonDefaults.buttonColors(
                   containerColor = EmeraldIncome,
                   contentColor = Color(0xFF022014),
                 ),
+              modifier = Modifier.height(32.dp),
             ) {
               Icon(
                 imageVector = Icons.AutoMirrored.Filled.Send,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
               )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Cobrar", fontWeight = FontWeight.Bold)
+              Spacer(modifier = Modifier.width(4.dp))
+              Text("Cobrar", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
           }
         }
@@ -315,7 +330,7 @@ fun ResellersScreen(
 
     item {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -327,7 +342,7 @@ fun ResellersScreen(
         )
         Text(
           text = "${data.summary.totalResellerCredits} créditos",
-          style = MaterialTheme.typography.titleSmall,
+          style = MaterialTheme.typography.labelLarge,
           color = ArgCelesteBright,
           fontWeight = FontWeight.Bold,
         )
@@ -337,7 +352,7 @@ fun ResellersScreen(
     item {
       Row(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
       ) {
         ResellerFilter.entries.forEach { filter ->
           MalvinasGoldPillChip(
@@ -352,17 +367,17 @@ fun ResellersScreen(
 
     if (filteredResellers.isEmpty()) {
       item {
-        MalvinasCard(contentPadding = PaddingValues(28.dp)) {
+        MalvinasCard(contentPadding = PaddingValues(18.dp)) {
           Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Icon(
               imageVector = Icons.Filled.Storefront,
               contentDescription = null,
               tint = ArgCelesteBright,
-              modifier = Modifier.size(38.dp),
+              modifier = Modifier.size(32.dp),
             )
             Text(
               text = "Sin revendedores en esta vista",
@@ -372,7 +387,7 @@ fun ResellersScreen(
             )
             Text(
               text = "Tocá + Revendedor para cargar créditos, precio c/u y fecha de vencimiento cada 30 días.",
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.bodySmall,
               color = DarkTextSecondary,
             )
           }
@@ -404,8 +419,8 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
   MalvinasCard(
     modifier = Modifier.testTag("resellers_hero_card"),
     useGoldTint = true,
-    shape = RoundedCornerShape(20.dp),
-    contentPadding = PaddingValues(18.dp),
+    shape = RoundedCornerShape(14.dp),
+    contentPadding = PaddingValues(12.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -415,7 +430,7 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
       Column {
         Text(
           text = "Total general de créditos",
-          style = MaterialTheme.typography.titleSmall,
+          style = MaterialTheme.typography.labelLarge,
           color = DarkTextPrimary.copy(alpha = 0.9f),
         )
         Text(
@@ -429,35 +444,35 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
         shape = CircleShape,
         color = Color(0xFF28210E),
         border = BorderStroke(1.dp, ArgSolGold.copy(alpha = 0.4f)),
-        modifier = Modifier.size(54.dp),
+        modifier = Modifier.size(42.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = Icons.Filled.Storefront,
             contentDescription = null,
             tint = ArgSolGold,
-            modifier = Modifier.size(28.dp),
+            modifier = Modifier.size(22.dp),
           )
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(14.dp))
+    Spacer(modifier = Modifier.height(9.dp))
 
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color(0xFF0A213A),
         border = BorderStroke(1.dp, ArgNightOutlineVariant),
         modifier = Modifier.weight(1f),
       ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
           Text(
             text = "Créditos activos",
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = DarkTextSecondary,
           )
           Text(
@@ -469,15 +484,15 @@ private fun ResellersSummaryHeroCard(data: DashboardData) {
         }
       }
       Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = Color(0xFF0A213A),
         border = BorderStroke(1.dp, ArgNightOutlineVariant),
         modifier = Modifier.weight(1f),
       ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
           Text(
             text = "Por vencer en 30 días",
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = DarkTextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -523,8 +538,8 @@ private fun ResellerCard(
 
   MalvinasCard(
     modifier = Modifier.testTag("reseller_card_${reseller.id}"),
-    shape = RoundedCornerShape(18.dp),
-    contentPadding = PaddingValues(14.dp),
+    shape = RoundedCornerShape(14.dp),
+    contentPadding = PaddingValues(11.dp),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -534,20 +549,20 @@ private fun ResellerCard(
       Row(
         modifier = Modifier.weight(1f),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
       ) {
         MalvinasSectionIconBadge(
           icon = Icons.Filled.ConfirmationNumber,
           tint = ArgCelesteBright,
           containerColor = Color(0xFF084266),
-          size = 46.dp,
-          iconSize = 22.dp,
-          shape = RoundedCornerShape(12.dp),
+          size = 38.dp,
+          iconSize = 19.dp,
+          shape = RoundedCornerShape(10.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
             text = reseller.name,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
             maxLines = 1,
@@ -556,7 +571,7 @@ private fun ResellerCard(
           if (reseller.phone.isNotBlank()) {
             Text(
               text = reseller.phone,
-              style = MaterialTheme.typography.bodySmall,
+              style = MaterialTheme.typography.labelSmall,
               color = DarkTextSecondary,
               maxLines = 1,
             )
@@ -567,73 +582,73 @@ private fun ResellerCard(
       Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(
           onClick = { onShowReceipt(reseller) },
-          modifier = Modifier.size(48.dp).testTag("reseller_receipt_${reseller.id}"),
+          modifier = Modifier.size(32.dp).testTag("reseller_receipt_${reseller.id}"),
         ) {
           Icon(
             imageVector = Icons.Filled.ReceiptLong,
             contentDescription = "Enviar comprobante de pago",
             tint = EmeraldIncome,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
           )
         }
         IconButton(
           onClick = { onSendPaymentInfo(reseller) },
-          modifier = Modifier.size(48.dp).testTag("reseller_payment_info_${reseller.id}"),
+          modifier = Modifier.size(32.dp).testTag("reseller_payment_info_${reseller.id}"),
         ) {
           Icon(
             imageVector = Icons.Filled.AccountBalance,
             contentDescription = "Enviar datos de cobro (Alias / CBU)",
             tint = ArgCelesteBright,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
           )
         }
         IconButton(
           onClick = { onEdit(reseller) },
-          modifier = Modifier.size(48.dp),
+          modifier = Modifier.size(32.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.Edit,
             contentDescription = "Editar revendedor",
             tint = DarkTextPrimary,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
           )
         }
         IconButton(
           onClick = { onDelete(reseller) },
-          modifier = Modifier.size(48.dp),
+          modifier = Modifier.size(32.dp),
         ) {
           Icon(
             imageVector = Icons.Filled.DeleteOutline,
             contentDescription = "Eliminar revendedor",
             tint = CoralExpense,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
           )
         }
       }
     }
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(7.dp))
 
     Surface(
-      shape = RoundedCornerShape(10.dp),
+      shape = RoundedCornerShape(8.dp),
       color = statusBg,
       border = BorderStroke(1.dp, statusFg.copy(alpha = 0.22f)),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Icon(
           imageVector = Icons.Filled.Event,
           contentDescription = null,
           tint = statusFg,
-          modifier = Modifier.size(16.dp),
+          modifier = Modifier.size(14.dp),
         )
         Text(
           text = item.statusText,
-          style = MaterialTheme.typography.labelLarge,
+          style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.Medium,
           color = statusFg,
           maxLines = 1,
@@ -642,41 +657,41 @@ private fun ResellerCard(
       }
     }
 
-    Spacer(modifier = Modifier.height(10.dp))
+    Spacer(modifier = Modifier.height(7.dp))
 
     Surface(
-      shape = RoundedCornerShape(12.dp),
+      shape = RoundedCornerShape(10.dp),
       color = Color(0xFF0B223C),
       border = BorderStroke(1.dp, ArgNightOutlineVariant),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         Column(modifier = Modifier.weight(1f)) {
           Text(text = "Créditos", style = MaterialTheme.typography.labelSmall, color = DarkTextSecondary)
           Text(
             text = "${reseller.creditsCount}",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
           )
         }
-        Box(modifier = Modifier.width(1.dp).height(34.dp).background(ArgNightOutlineVariant))
+        Box(modifier = Modifier.width(1.dp).height(26.dp).background(ArgNightOutlineVariant))
         Column(
-          modifier = Modifier.weight(1f).padding(start = 12.dp),
+          modifier = Modifier.weight(1f).padding(start = 10.dp),
         ) {
           Text(text = "Valor c/u", style = MaterialTheme.typography.labelSmall, color = DarkTextSecondary)
           Text(
             text = item.unitPriceFormatted,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = DarkTextPrimary,
             maxLines = 1,
           )
         }
-        Box(modifier = Modifier.width(1.dp).height(34.dp).background(ArgNightOutlineVariant))
+        Box(modifier = Modifier.width(1.dp).height(26.dp).background(ArgNightOutlineVariant))
         Column(
           modifier = Modifier.weight(1.1f),
           horizontalAlignment = Alignment.End,
@@ -684,7 +699,7 @@ private fun ResellerCard(
           Text(text = "Total", style = MaterialTheme.typography.labelSmall, color = DarkTextSecondary)
           Text(
             text = item.totalFormatted,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = ArgCelesteBright,
             maxLines = 1,
@@ -694,20 +709,20 @@ private fun ResellerCard(
     }
 
     if (reseller.notes.isNotBlank()) {
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(6.dp))
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         Icon(
           imageVector = Icons.Filled.Description,
           contentDescription = null,
           tint = DarkTextSecondary,
-          modifier = Modifier.size(16.dp),
+          modifier = Modifier.size(14.dp),
         )
         Text(
           text = reseller.notes,
-          style = MaterialTheme.typography.bodySmall,
+          style = MaterialTheme.typography.labelSmall,
           color = DarkTextSecondary,
           maxLines = 2,
           overflow = TextOverflow.Ellipsis,
@@ -715,11 +730,11 @@ private fun ResellerCard(
       }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
+    Spacer(modifier = Modifier.height(8.dp))
 
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       Surface(
@@ -732,14 +747,14 @@ private fun ResellerCard(
         shape = CircleShape,
         color = ArgSolContainerDark,
         border = BorderStroke(1.dp, ArgSolBorder),
-        modifier = Modifier.size(48.dp).testTag("reseller_minus_${reseller.id}"),
+        modifier = Modifier.size(36.dp).testTag("reseller_minus_${reseller.id}"),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = Icons.Filled.Remove,
             contentDescription = "Restar 1 crédito",
             tint = Color(0xFFFFF4CC),
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(18.dp),
           )
         }
       }
@@ -751,14 +766,14 @@ private fun ResellerCard(
         shape = CircleShape,
         color = ArgSolContainerDark,
         border = BorderStroke(1.dp, ArgSolBorder),
-        modifier = Modifier.size(48.dp).testTag("reseller_plus_${reseller.id}"),
+        modifier = Modifier.size(36.dp).testTag("reseller_plus_${reseller.id}"),
       ) {
         Box(contentAlignment = Alignment.Center) {
           Icon(
             imageVector = Icons.Filled.Add,
             contentDescription = "Sumar 1 crédito",
             tint = Color(0xFFFFF4CC),
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(18.dp),
           )
         }
       }
@@ -768,6 +783,8 @@ private fun ResellerCard(
         leadingIcon = Icons.Filled.Autorenew,
         onClick = { onRenew30Days(reseller) },
         shape = RoundedCornerShape(50),
+        minHeight = 36.dp,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
         modifier = Modifier.weight(1f).testTag("reseller_renew_${reseller.id}"),
       )
 
@@ -776,6 +793,8 @@ private fun ResellerCard(
         leadingIcon = Icons.AutoMirrored.Filled.Send,
         onClick = { onSendWhatsApp(reseller) },
         shape = RoundedCornerShape(50),
+        minHeight = 36.dp,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
         modifier = Modifier.weight(1f),
       )
     }
