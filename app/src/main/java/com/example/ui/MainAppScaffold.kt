@@ -59,8 +59,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -84,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -120,13 +123,14 @@ import com.example.data.repository.MalvinasRepository
 import com.example.notifications.VpnNotificationManager
 import com.example.ui.auth.signOut
 import com.example.ui.components.AccountAndNotificationDialog
-import com.example.ui.components.AlbicelesteRibbonStripe
 import com.example.ui.components.AppOnboardingGuideOverlay
 import com.example.ui.components.AppUpdatePromptDialog
 import com.example.ui.components.BulkPriceUpdateDialog
 import com.example.ui.components.ClientPaymentHistoryDialog
+import com.example.ui.components.CyanGlowDivider
 import com.example.ui.components.GroupBroadcastDialog
 import com.example.ui.components.GuideTargetKeys
+import com.example.ui.components.MalvinasSubtleDivider
 import com.example.ui.components.MonthSelectorBar
 import com.example.ui.components.OnboardingGuideSteps
 import com.example.ui.components.OnboardingGuideStore
@@ -148,6 +152,19 @@ import com.example.ui.screens.OverviewScreen
 import com.example.ui.screens.ResellersScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.VpnScreen
+import com.example.ui.theme.ArgCelesteBright
+import com.example.ui.theme.ArgNightBg
+import com.example.ui.theme.ArgNightBorder
+import com.example.ui.theme.ArgNightSurface
+import com.example.ui.theme.ArgSolBorder
+import com.example.ui.theme.ArgSolContainerDark
+import com.example.ui.theme.ArgSolGold
+import com.example.ui.theme.CoralBadgeRed
+import com.example.ui.theme.CoralExpense
+import com.example.ui.theme.DarkTextOnCyan
+import com.example.ui.theme.DarkTextPrimary
+import com.example.ui.theme.DarkTextSecondary
+import com.example.ui.theme.NavChromeBg
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.UiState
 import com.example.data.repository.AccessControlRepository
@@ -747,6 +764,7 @@ fun MainAppScaffold(
 
     Scaffold(
       modifier = Modifier.fillMaxSize(),
+      containerColor = ArgNightBg,
       contentWindowInsets = WindowInsets(0, 0, 0, 0),
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       topBar = {
@@ -758,23 +776,21 @@ fun MainAppScaffold(
                   painter = painterResource(id = R.drawable.malvinas_logo),
                   contentDescription = "Logo Malvinas Pro Service",
                   contentScale = ContentScale.Crop,
-                  modifier = Modifier.size(34.dp).clip(CircleShape),
+                  modifier = Modifier.size(38.dp).clip(CircleShape),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Column(horizontalAlignment = Alignment.Start) {
                   Text(
                     text = "Malvinas Pro Service",
                     style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = DarkTextPrimary,
                   )
                   Text(
                     text = if (isAdmin) "Panel Admin" else "Gestión de clientes",
                     style = MaterialTheme.typography.labelSmall,
-                    color =
-                      if (isAdmin) {
-                        MaterialTheme.colorScheme.secondary
-                      } else {
-                        MaterialTheme.colorScheme.primary
-                      },
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isAdmin) ArgSolGold else ArgCelesteBright,
                   )
                 }
               }
@@ -789,64 +805,100 @@ fun MainAppScaffold(
                     },
               ) {
                 if (isAdmin && pendingAdminPins.isNotEmpty()) {
-                  BadgedBox(badge = { Badge { Text("${pendingAdminPins.size}") } }) {
+                  BadgedBox(
+                    badge = {
+                      Badge(containerColor = CoralBadgeRed, contentColor = Color.White) {
+                        Text("${pendingAdminPins.size}")
+                      }
+                    }
+                  ) {
                     Icon(
                       imageVector = Icons.Filled.AccountCircle,
                       contentDescription = "Cuenta, notificaciones y PINes pendientes",
+                      tint = DarkTextPrimary,
+                      modifier = Modifier.size(28.dp),
                     )
                   }
                 } else {
                   Icon(
                     imageVector = Icons.Filled.AccountCircle,
                     contentDescription = "Cuenta y notificaciones",
+                    tint = DarkTextPrimary,
+                    modifier = Modifier.size(28.dp),
                   )
                 }
               }
             },
             colors =
               TopAppBarDefaults.centerAlignedTopAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
+                containerColor = NavChromeBg,
               ),
           )
-          AlbicelesteRibbonStripe(height = 4.dp, showSunBadge = true)
+          CyanGlowDivider(height = 2.dp)
         }
       },
       bottomBar = {
         if (!useRail) {
-          NavigationBar {
-            mainTabs.forEach { tab ->
-              val selected = currentRoute == tab.route
-              NavigationBarItem(
-                selected = selected,
-                onClick = { navigateToTab(tab.route) },
-                icon = {
-                  val badgeCount =
-                    when (tab.route) {
-                      ROUTE_VPN -> vpnDueBadgeCount
-                      ROUTE_RESELLERS -> resellerDueBadgeCount
-                      else -> 0
-                    }
-                  if (badgeCount > 0) {
-                    BadgedBox(badge = { Badge { Text("$badgeCount") } }) {
+          Column {
+            MalvinasSubtleDivider()
+            NavigationBar(
+              containerColor = NavChromeBg,
+              tonalElevation = 0.dp,
+            ) {
+              val navColors =
+                NavigationBarItemDefaults.colors(
+                  selectedIconColor = Color(0xFFFFEE99),
+                  selectedTextColor = DarkTextPrimary,
+                  indicatorColor = ArgSolContainerDark,
+                  unselectedIconColor = DarkTextSecondary.copy(alpha = 0.9f),
+                  unselectedTextColor = DarkTextSecondary,
+                )
+              mainTabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                NavigationBarItem(
+                  selected = selected,
+                  onClick = { navigateToTab(tab.route) },
+                  colors = navColors,
+                  icon = {
+                    val badgeCount =
+                      when (tab.route) {
+                        ROUTE_VPN -> vpnDueBadgeCount
+                        ROUTE_RESELLERS -> resellerDueBadgeCount
+                        else -> 0
+                      }
+                    if (badgeCount > 0) {
+                      BadgedBox(
+                        badge = {
+                          Badge(containerColor = CoralBadgeRed, contentColor = Color.White) {
+                            Text("$badgeCount")
+                          }
+                        }
+                      ) {
+                        Icon(
+                          imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                          contentDescription = tab.label,
+                        )
+                      }
+                    } else {
                       Icon(
                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                         contentDescription = tab.label,
                       )
                     }
-                  } else {
-                    Icon(
-                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                      contentDescription = tab.label,
+                  },
+                  label = {
+                    Text(
+                      text = tab.label,
+                      fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                     )
-                  }
-                },
-                label = { Text(tab.label) },
-                modifier =
-                  Modifier.testTag("nav_tab_${tab.route}")
-                    .onGloballyPositioned { coords ->
-                      guideTargetBounds["guide_tab_${tab.route}"] = coords.boundsInRoot()
-                    },
-              )
+                  },
+                  modifier =
+                    Modifier.testTag("nav_tab_${tab.route}")
+                      .onGloballyPositioned { coords ->
+                        guideTargetBounds["guide_tab_${tab.route}"] = coords.boundsInRoot()
+                      },
+                )
+              }
             }
           }
         }
@@ -871,10 +923,11 @@ fun MainAppScaffold(
                 }
               }
             },
+            shape = RoundedCornerShape(50),
             icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-            text = { Text(currentTab.fabLabel) },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            text = { Text(currentTab.fabLabel, fontWeight = FontWeight.Bold) },
+            containerColor = ArgCelesteBright,
+            contentColor = DarkTextOnCyan,
             modifier =
               Modifier.testTag("main_fab_${currentRoute}")
                 .onGloballyPositioned { coords ->
@@ -886,12 +939,24 @@ fun MainAppScaffold(
     ) { innerPadding ->
       Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
         if (useRail) {
-          NavigationRail(modifier = Modifier.fillMaxHeight()) {
+          NavigationRail(
+            modifier = Modifier.fillMaxHeight(),
+            containerColor = NavChromeBg,
+          ) {
+            val railColors =
+              NavigationRailItemDefaults.colors(
+                selectedIconColor = Color(0xFFFFEE99),
+                selectedTextColor = DarkTextPrimary,
+                indicatorColor = ArgSolContainerDark,
+                unselectedIconColor = DarkTextSecondary.copy(alpha = 0.9f),
+                unselectedTextColor = DarkTextSecondary,
+              )
             mainTabs.forEach { tab ->
               val selected = currentRoute == tab.route
               NavigationRailItem(
                 selected = selected,
                 onClick = { navigateToTab(tab.route) },
+                colors = railColors,
                 icon = {
                   val badgeCount =
                     when (tab.route) {
@@ -900,7 +965,13 @@ fun MainAppScaffold(
                       else -> 0
                     }
                   if (badgeCount > 0) {
-                    BadgedBox(badge = { Badge { Text("$badgeCount") } }) {
+                    BadgedBox(
+                      badge = {
+                        Badge(containerColor = CoralBadgeRed, contentColor = Color.White) {
+                          Text("$badgeCount")
+                        }
+                      }
+                    ) {
                       Icon(
                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                         contentDescription = tab.label,
@@ -913,7 +984,12 @@ fun MainAppScaffold(
                     )
                   }
                 },
-                label = { Text(tab.label) },
+                label = {
+                  Text(
+                    text = tab.label,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
                 modifier =
                   Modifier.onGloballyPositioned { coords ->
                     guideTargetBounds["guide_tab_${tab.route}"] = coords.boundsInRoot()
@@ -1594,7 +1670,9 @@ fun MainAppScaffold(
   pendingReferralThanks?.let { reward ->
     AlertDialog(
       onDismissRequest = { pendingReferralThanks = null },
-      title = { Text("Premio acreditado (+${reward.bonusDays}d)") },
+      containerColor = ArgNightSurface,
+      shape = RoundedCornerShape(22.dp),
+      title = { Text("Premio acreditado (+${reward.bonusDays}d)", color = DarkTextPrimary, fontWeight = FontWeight.Bold) },
       text = {
         Text(
           "Se sumaron +${reward.bonusDays} días gratis a ${reward.referrer.clientName}. Nuevo vencimiento: ${Formatters.formatDate(reward.newExpirationMillis)}.\n\n¿Querés avisarle por WhatsApp?"
@@ -1641,7 +1719,9 @@ fun MainAppScaffold(
   pendingClientsCsvImport?.let { preview ->
     AlertDialog(
       onDismissRequest = { pendingClientsCsvImport = null },
-      title = { Text("Importar clientes desde CSV") },
+      containerColor = ArgNightSurface,
+      shape = RoundedCornerShape(22.dp),
+      title = { Text("Importar clientes desde CSV", color = DarkTextPrimary, fontWeight = FontWeight.Bold) },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
@@ -1935,8 +2015,10 @@ fun MainAppScaffold(
       }
     AlertDialog(
       onDismissRequest = { deleteTarget = null },
-      title = { Text("Confirmar eliminación") },
-      text = { Text("¿Seguro que querés eliminar $targetLabel?") },
+      containerColor = ArgNightSurface,
+      shape = RoundedCornerShape(22.dp),
+      title = { Text("Confirmar eliminación", color = DarkTextPrimary, fontWeight = FontWeight.Bold) },
+      text = { Text("¿Seguro que querés eliminar $targetLabel?", color = DarkTextSecondary) },
       confirmButton = {
         TextButton(
           onClick = {
@@ -1955,12 +2037,12 @@ fun MainAppScaffold(
             deleteTarget = null
           }
         ) {
-          Text("Eliminar", color = MaterialTheme.colorScheme.error)
+          Text("Eliminar", color = CoralExpense, fontWeight = FontWeight.Bold)
         }
       },
       dismissButton = {
         TextButton(onClick = { deleteTarget = null }) {
-          Text("Cancelar")
+          Text("Cancelar", color = ArgCelesteBright)
         }
       },
     )

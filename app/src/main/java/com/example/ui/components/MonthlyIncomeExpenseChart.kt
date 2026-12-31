@@ -11,9 +11,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,8 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -43,6 +41,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -53,6 +52,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.ArgCelesteBright
+import com.example.ui.theme.ArgNightOutlineVariant
+import com.example.ui.theme.CoralContainerDark
+import com.example.ui.theme.CoralExpense
+import com.example.ui.theme.DarkTextPrimary
+import com.example.ui.theme.DarkTextSecondary
+import com.example.ui.theme.EmeraldContainerDark
+import com.example.ui.theme.EmeraldIncome
 import com.example.ui.viewmodel.MonthlyChartPoint
 import com.example.util.Formatters
 import kotlin.math.ceil
@@ -66,74 +73,56 @@ fun MonthlyIncomeExpenseChartCard(
   onSelectMonth: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val incomeColor = MaterialTheme.colorScheme.tertiary
-  val expenseColor = MaterialTheme.colorScheme.error
-  val gridColor = MaterialTheme.colorScheme.outlineVariant
   val selectedPoint = points.firstOrNull { it.monthKey == selectedMonthKey } ?: points.lastOrNull()
 
-  Card(
+  MalvinasCard(
     modifier = modifier.fillMaxWidth().testTag("financial_bar_chart_card"),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    contentPadding = PaddingValues(16.dp),
   ) {
-    Column(
-      modifier = Modifier.padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Ingresos vs. Gastos",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-          )
-          Text(
-            text = "Tocá un mes para ver el detalle exacto",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Column {
+        Text(
+          text = "Ingresos vs. Gastos",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
+        )
+        Text(
+          text = "Tocá un mes para ver el detalle exacto",
+          style = MaterialTheme.typography.bodySmall,
+          color = DarkTextSecondary,
+        )
       }
 
-      // Accessible Legend using both color and directional icons
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         LegendBadge(
           label = "Ingresos",
-          color = incomeColor,
+          color = EmeraldIncome,
+          containerColor = EmeraldContainerDark,
           icon = Icons.Filled.ArrowUpward,
         )
         LegendBadge(
           label = "Gastos",
-          color = expenseColor,
+          color = CoralExpense,
+          containerColor = CoralContainerDark,
           icon = Icons.Filled.ArrowDownward,
         )
       }
 
-      // Interactive Tooltip Banner for the selected month
       if (selectedPoint != null) {
-        ChartTooltipCard(
-          point = selectedPoint,
-          incomeColor = incomeColor,
-          expenseColor = expenseColor,
-        )
+        ChartTooltipCard(point = selectedPoint)
       }
 
       val maxRaw =
         points.maxOfOrNull { maxOf(it.totalIncome, it.totalExpenses) }?.coerceAtLeast(0.0) ?: 0.0
       val scaleMax = computeNiceAxisMax(maxRaw)
 
-      // Y-Axis ticks + Plot area
-      val chartPlotHeight = 190.dp
-      val axisLabelWidth = 52.dp
+      val chartPlotHeight = 180.dp
+      val axisLabelWidth = 54.dp
       val scrollState = rememberScrollState()
 
       LaunchedEffect(points.size) {
@@ -146,7 +135,6 @@ fun MonthlyIncomeExpenseChartCard(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top,
       ) {
-        // Y-Axis Tick Labels
         Column(
           modifier = Modifier.width(axisLabelWidth).height(chartPlotHeight),
           verticalArrangement = Arrangement.SpaceBetween,
@@ -156,43 +144,39 @@ fun MonthlyIncomeExpenseChartCard(
             Text(
               text = Formatters.formatCompactCurrency(scaleMax * fraction),
               style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = DarkTextSecondary,
               maxLines = 1,
               softWrap = false,
-              modifier = Modifier.padding(end = 6.dp),
+              modifier = Modifier.padding(end = 8.dp),
             )
           }
         }
 
-        // Scrollable or full-width bar plot with dashed horizontal gridlines
         BoxWithConstraints(modifier = Modifier.weight(1f)) {
           val minColumnWidth = 54.dp
           val count = points.size.coerceAtLeast(1)
           val fitsWithoutScroll = maxWidth >= (minColumnWidth * count)
-          val columnWidth: Dp =
-            if (fitsWithoutScroll) maxWidth / count else minColumnWidth
+          val columnWidth: Dp = if (fitsWithoutScroll) maxWidth / count else minColumnWidth
           val totalPlotWidth = columnWidth * count
 
           Box(
             modifier =
-              Modifier.fillMaxWidth()
-                .let { base ->
-                  if (fitsWithoutScroll) base else base.horizontalScroll(scrollState)
-                },
+              Modifier.fillMaxWidth().let { base ->
+                if (fitsWithoutScroll) base else base.horizontalScroll(scrollState)
+              },
           ) {
             Box(modifier = Modifier.width(totalPlotWidth)) {
-              // Gridlines behind bars
               Canvas(
                 modifier = Modifier.fillMaxWidth().height(chartPlotHeight),
               ) {
-                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                 val stepCount = 3
                 for (i in 0..stepCount) {
                   val y =
                     if (i == stepCount) size.height - 1f
                     else (size.height / stepCount) * i
                   drawLine(
-                    color = gridColor,
+                    color = ArgNightOutlineVariant.copy(alpha = 0.85f),
                     start = Offset(0f, y),
                     end = Offset(size.width, y),
                     strokeWidth = if (i == stepCount) 2f else 1.2f,
@@ -201,7 +185,6 @@ fun MonthlyIncomeExpenseChartCard(
                 }
               }
 
-              // Month Bar Groups + X-axis labels
               Row(modifier = Modifier.fillMaxWidth()) {
                 points.forEach { point ->
                   MonthBarGroupColumn(
@@ -210,8 +193,6 @@ fun MonthlyIncomeExpenseChartCard(
                     isSelected = point.monthKey == selectedPoint?.monthKey,
                     plotHeight = chartPlotHeight,
                     columnWidth = columnWidth,
-                    incomeColor = incomeColor,
-                    expenseColor = expenseColor,
                     onClick = { onSelectMonth(point.monthKey) },
                   )
                 }
@@ -228,45 +209,44 @@ fun MonthlyIncomeExpenseChartCard(
 private fun LegendBadge(
   label: String,
   color: Color,
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  containerColor: Color,
+  icon: ImageVector,
 ) {
   Row(
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
+    horizontalArrangement = Arrangement.spacedBy(7.dp),
   ) {
     Surface(
       shape = CircleShape,
-      color = color.copy(alpha = 0.16f),
-      modifier = Modifier.size(22.dp),
+      color = containerColor,
+      border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
+      modifier = Modifier.size(26.dp),
     ) {
       Box(contentAlignment = Alignment.Center) {
         Icon(
           imageVector = icon,
           contentDescription = null,
           tint = color,
-          modifier = Modifier.size(14.dp),
+          modifier = Modifier.size(15.dp),
         )
       }
     }
     Text(
       text = label,
       style = MaterialTheme.typography.labelLarge,
-      color = MaterialTheme.colorScheme.onSurface,
+      fontWeight = FontWeight.SemiBold,
+      color = DarkTextPrimary,
     )
   }
 }
 
 @Composable
-private fun ChartTooltipCard(
-  point: MonthlyChartPoint,
-  incomeColor: Color,
-  expenseColor: Color,
-) {
+private fun ChartTooltipCard(point: MonthlyChartPoint) {
   Surface(
     modifier = Modifier.fillMaxWidth().testTag("chart_selected_tooltip"),
-    shape = MaterialTheme.shapes.medium,
-    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    shape = RoundedCornerShape(12.dp),
+    color = Color(0xFF0A223B),
+    border = BorderStroke(1.dp, ArgNightOutlineVariant),
   ) {
     Column(
       modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -280,15 +260,14 @@ private fun ChartTooltipCard(
         Text(
           text = point.fullLabel,
           style = MaterialTheme.typography.titleSmall,
-          color = MaterialTheme.colorScheme.onSurface,
+          fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
         )
         Text(
           text = "Balance: ${Formatters.formatCurrency(point.netBalance)}",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
-          color =
-            if (point.netBalance >= 0) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.error,
+          color = if (point.netBalance >= 0) ArgCelesteBright else CoralExpense,
         )
       }
       Row(
@@ -299,13 +278,13 @@ private fun ChartTooltipCard(
           text = "Ingresos: ${Formatters.formatCurrency(point.totalIncome)}",
           style = MaterialTheme.typography.bodySmall,
           fontWeight = FontWeight.SemiBold,
-          color = incomeColor,
+          color = EmeraldIncome,
         )
         Text(
           text = "Gastos: ${Formatters.formatCurrency(point.totalExpenses)}",
           style = MaterialTheme.typography.bodySmall,
           fontWeight = FontWeight.SemiBold,
-          color = expenseColor,
+          color = CoralExpense,
         )
       }
     }
@@ -319,8 +298,6 @@ private fun MonthBarGroupColumn(
   isSelected: Boolean,
   plotHeight: Dp,
   columnWidth: Dp,
-  incomeColor: Color,
-  expenseColor: Color,
   onClick: () -> Unit,
 ) {
   val targetIncomeRatio =
@@ -346,39 +323,35 @@ private fun MonthBarGroupColumn(
       "Gastos: ${Formatters.formatCurrency(point.totalExpenses)}. " +
       "Balance neto: ${Formatters.formatCurrency(point.netBalance)}."
 
-  val highlightBg =
-    if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-    else Color.Transparent
-
   Column(
     modifier =
       Modifier.width(columnWidth)
         .clip(RoundedCornerShape(10.dp))
-        .background(highlightBg)
+        .background(if (isSelected) ArgCelesteBright.copy(alpha = 0.09f) else Color.Transparent)
         .clickable(role = Role.Button, onClick = onClick)
         .semantics(mergeDescendants = true) {
           selected = isSelected
           contentDescription = accessibilitySummary
         }
-        .padding(horizontal = 4.dp),
+        .padding(horizontal = 3.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Box(
       modifier = Modifier.fillMaxWidth().height(plotHeight),
       contentAlignment = Alignment.BottomCenter,
     ) {
-      Canvas(modifier = Modifier.fillMaxSize().padding(top = 6.dp)) {
+      Canvas(modifier = Modifier.fillMaxSize().padding(top = 8.dp)) {
         val gapPx = 4.dp.toPx()
-        val barWidthPx = ((size.width - gapPx * 3f) / 2f).coerceIn(6.dp.toPx(), 16.dp.toPx())
+        val barWidthPx = ((size.width - gapPx * 3f) / 2f).coerceIn(7.dp.toPx(), 18.dp.toPx())
         val groupWidth = barWidthPx * 2f + gapPx
         val startX = (size.width - groupWidth) / 2f
-        val radius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
-        val minVisiblePx = 3.dp.toPx()
+        val radius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+        val minVisiblePx = 4.dp.toPx()
 
         if (point.totalIncome > 0.0) {
           val h = (size.height * animatedIncomeRatio).coerceAtLeast(minVisiblePx)
           drawRoundRect(
-            color = incomeColor,
+            color = EmeraldIncome,
             topLeft = Offset(startX, size.height - h),
             size = Size(barWidthPx, h),
             cornerRadius = radius,
@@ -388,7 +361,7 @@ private fun MonthBarGroupColumn(
         if (point.totalExpenses > 0.0) {
           val h = (size.height * animatedExpenseRatio).coerceAtLeast(minVisiblePx)
           drawRoundRect(
-            color = expenseColor,
+            color = CoralExpense,
             topLeft = Offset(startX + barWidthPx + gapPx, size.height - h),
             size = Size(barWidthPx, h),
             cornerRadius = radius,
@@ -403,9 +376,7 @@ private fun MonthBarGroupColumn(
       text = point.shortLabel,
       style = MaterialTheme.typography.labelSmall,
       fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-      color =
-        if (isSelected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onSurfaceVariant,
+      color = if (isSelected) ArgCelesteBright else DarkTextSecondary,
       textAlign = TextAlign.Center,
       maxLines = 1,
       overflow = TextOverflow.Clip,

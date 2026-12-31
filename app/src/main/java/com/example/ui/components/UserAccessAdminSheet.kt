@@ -98,6 +98,29 @@ import com.example.util.WhatsAppHelper
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Check
+import com.example.ui.theme.ArgCelesteBright
+import com.example.ui.theme.ArgCelesteContainerDark
+import com.example.ui.theme.ArgNightBg
+import com.example.ui.theme.ArgNightBorder
+import com.example.ui.theme.ArgNightSurface
+import com.example.ui.theme.ArgNightSurfaceVariant
+import com.example.ui.theme.ArgSolBorder
+import com.example.ui.theme.ArgSolCardTint
+import com.example.ui.theme.ArgSolGold
+import com.example.ui.theme.CoralContainerDark
+import com.example.ui.theme.CoralExpense
+import com.example.ui.theme.DarkTextOnCyan
+import com.example.ui.theme.DarkTextPrimary
+import com.example.ui.theme.DarkTextSecondary
+import com.example.ui.theme.EmeraldBadgeFill
+import com.example.ui.theme.EmeraldContainerDark
+import com.example.ui.theme.EmeraldIncome
+import com.example.ui.theme.NavChromeBg
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
@@ -174,6 +197,7 @@ fun UserAccessAdminDialog(
   ) {
     Scaffold(
       modifier = Modifier.fillMaxSize(),
+      containerColor = ArgNightBg,
       snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
       topBar = {
         Column {
@@ -184,11 +208,16 @@ fun UserAccessAdminDialog(
                   text = "Usuarios y accesos",
                   style = MaterialTheme.typography.titleLarge,
                   fontWeight = FontWeight.Bold,
+                  color = DarkTextPrimary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                   text = "Panel administrador · Habilitá o bloqueá al instante",
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color = DarkTextSecondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
             },
@@ -200,26 +229,43 @@ fun UserAccessAdminDialog(
                 Icon(
                   imageVector = Icons.Filled.Close,
                   contentDescription = "Cerrar gestión de usuarios",
+                  tint = DarkTextPrimary,
                 )
               }
             },
-            colors =
-              TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-              ),
+            actions = {
+              Button(
+                onClick = { showCreateDialog = true },
+                shape = MalvinasStyles.PillShape,
+                colors =
+                  ButtonDefaults.buttonColors(
+                    containerColor = ArgCelesteBright,
+                    contentColor = DarkTextOnCyan,
+                  ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier =
+                  Modifier.padding(end = 8.dp)
+                    .heightIn(min = 40.dp)
+                    .testTag("admin_add_user_fab"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.PersonAdd,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Crear usuario",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                )
+              }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = NavChromeBg),
           )
-          AlbicelesteRibbonStripe(height = 4.dp, showSunBadge = true)
+          CyanGlowDivider(height = 2.dp)
         }
-      },
-      floatingActionButton = {
-        ExtendedFloatingActionButton(
-          onClick = { showCreateDialog = true },
-          icon = { Icon(Icons.Filled.PersonAdd, contentDescription = null) },
-          text = { Text("Crear usuario") },
-          containerColor = MaterialTheme.colorScheme.primary,
-          contentColor = MaterialTheme.colorScheme.onPrimary,
-          modifier = Modifier.testTag("admin_add_user_fab"),
-        )
       },
     ) { innerPadding ->
       when (val state = usersState) {
@@ -324,39 +370,37 @@ fun UserAccessAdminDialog(
             }
 
             item {
-              Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors =
-                  CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                  ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+              MalvinasCard(
+                borderColor = ArgNightBorder,
+                contentPadding = PaddingValues(16.dp),
               ) {
                 Column(
-                  modifier = Modifier.fillMaxWidth().padding(16.dp),
-                  verticalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                   ) {
-                    Icon(
-                      imageVector = Icons.Filled.AdminPanelSettings,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.primary,
+                    MalvinasSectionIconBadge(
+                      icon = Icons.Filled.Shield,
+                      tint = ArgCelesteBright,
+                      containerColor = Color(0xFF063A59),
+                      size = 38.dp,
+                      iconSize = 20.dp,
                     )
                     Text(
                       text = "Control de acceso + PIN aleatorio",
                       style = MaterialTheme.typography.titleMedium,
                       fontWeight = FontWeight.Bold,
+                      color = DarkTextPrimary,
                     )
                   }
                   Text(
                     text =
                       "Creá cuentas con usuario y contraseña (sin correo obligatorio). Al ingresar, acá te aparecerá un PIN aleatorio de 6 dígitos para confirmar que es la persona correcta.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = DarkTextSecondary,
                   )
                   Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -365,62 +409,55 @@ fun UserAccessAdminDialog(
                     AdminMetricPill(
                       label = "Total",
                       value = "${users.size}",
-                      containerColor = MaterialTheme.colorScheme.surface,
-                      contentColor = MaterialTheme.colorScheme.onSurface,
+                      containerColor = Color(0xFF041427),
+                      borderColor = ArgNightBorder,
+                      contentColor = DarkTextPrimary,
                       modifier = Modifier.weight(1f),
                     )
                     AdminMetricPill(
                       label = "Habilitados",
                       value = "$activeCount",
-                      containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                      contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                      containerColor = EmeraldContainerDark,
+                      borderColor = EmeraldIncome.copy(alpha = 0.55f),
+                      contentColor = Color(0xFFD2F9E6),
                       modifier = Modifier.weight(1f),
                     )
                     AdminMetricPill(
                       label = "PIN activos",
                       value = "${pendingPins.size}",
                       containerColor =
-                        if (pendingPins.isNotEmpty()) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.errorContainer,
+                        if (pendingPins.isNotEmpty()) ArgSolCardTint
+                        else CoralContainerDark,
+                      borderColor =
+                        if (pendingPins.isNotEmpty()) ArgSolBorder
+                        else CoralExpense.copy(alpha = 0.55f),
                       contentColor =
-                        if (pendingPins.isNotEmpty()) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onErrorContainer,
+                        if (pendingPins.isNotEmpty()) Color(0xFFFFF4CC)
+                        else Color(0xFFFFD6DC),
                       modifier = Modifier.weight(1f),
                     )
                   }
-                  OutlinedButton(
+                  MalvinasOutlinedCyanButton(
+                    text = "Historial de accesos (${accessLogs.size})",
+                    leadingIcon = Icons.Filled.History,
                     onClick = {
                       historyFilterAccountId = null
                       showAccessHistoryDialog = true
                     },
                     modifier = Modifier.fillMaxWidth().testTag("admin_open_access_history_button"),
-                    shape = RoundedCornerShape(12.dp),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Filled.History,
-                      contentDescription = null,
-                      modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Historial de accesos (${accessLogs.size})")
-                  }
+                  )
                 }
               }
             }
 
             // Pinned Admin Account Identity Card
             item {
-              Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors =
-                  CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-                  ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)),
+              MalvinasCard(
+                useGoldTint = true,
+                contentPadding = PaddingValues(14.dp),
               ) {
                 Row(
-                  modifier = Modifier.fillMaxWidth().padding(14.dp),
+                  modifier = Modifier.fillMaxWidth(),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -428,72 +465,66 @@ fun UserAccessAdminDialog(
                     modifier = Modifier.weight(1f).padding(end = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                   ) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                      Text(
-                        text = AccessControlConfig.ADMIN_EMAIL,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                      )
-                    }
+                    Text(
+                      text = AccessControlConfig.ADMIN_EMAIL,
+                      style = MaterialTheme.typography.titleSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = DarkTextPrimary,
+                    )
                     Text(
                       text = "Cuenta propietaria · Acceso permanente",
                       style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      color = DarkTextSecondary,
                     )
                   }
-                  Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.secondary,
-                  ) {
-                    Text(
-                      text = AccessControlConfig.ADMIN_ROLE_LABEL,
-                      style = MaterialTheme.typography.labelMedium,
-                      fontWeight = FontWeight.Bold,
-                      color = MaterialTheme.colorScheme.onSecondary,
-                      modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                  }
+                  MalvinasRoleBadge(text = AccessControlConfig.ADMIN_ROLE_LABEL)
                 }
               }
             }
 
             // Admin WhatsApp number for disabled users' "Hablar por WhatsApp" button
             item {
-              Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-              ) {
+              MalvinasCard(contentPadding = PaddingValues(14.dp)) {
                 Column(
-                  modifier = Modifier.fillMaxWidth().padding(14.dp),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                   Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
-                    Icon(
-                      imageVector = Icons.AutoMirrored.Filled.Send,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.tertiary,
-                      modifier = Modifier.size(18.dp),
+                    MalvinasSectionIconBadge(
+                      icon = Icons.AutoMirrored.Filled.Send,
+                      tint = EmeraldIncome,
+                      containerColor = EmeraldContainerDark,
+                      size = 34.dp,
+                      iconSize = 18.dp,
                     )
                     Text(
-                      text = "Tu WhatsApp (botón de usuarios deshabilitados)",
+                      text = "WhatsApp para usuarios deshabilitados",
                       style = MaterialTheme.typography.titleSmall,
-                      fontWeight = FontWeight.SemiBold,
+                      fontWeight = FontWeight.Bold,
+                      color = DarkTextPrimary,
                     )
                   }
                   Text(
-                    text =
-                      "Cuando un usuario deshabilitado toque \"Hablar por WhatsApp\", se abrirá tu chat con el mensaje: \"${AccessControlConfig.DISABLED_WHATSAPP_MESSAGE}\".",
+                    text = "Al tocar \"Hablar por WhatsApp\", se abrirá tu chat con este mensaje:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = DarkTextSecondary,
                   )
+                  Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF042230),
+                    border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Text(
+                      text = AccessControlConfig.DISABLED_WHATSAPP_MESSAGE,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = Color(0xFFD2F9E6),
+                      modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                    )
+                  }
                   Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -502,10 +533,12 @@ fun UserAccessAdminDialog(
                     OutlinedTextField(
                       value = adminPhoneDraft,
                       onValueChange = { if (it.length <= 30) adminPhoneDraft = it },
-                      label = { Text("Tu número con código de país") },
+                      label = { Text("Número con código de país") },
                       placeholder = { Text("Ej: +5491155551234") },
                       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                       singleLine = true,
+                      shape = MalvinasStyles.FieldShape,
+                      colors = MalvinasStyles.textFieldColors(),
                       modifier = Modifier.weight(1f).testTag("admin_whatsapp_phone_input"),
                     )
                     Button(
@@ -522,13 +555,20 @@ fun UserAccessAdminDialog(
                         }
                       },
                       enabled = !isSavingAdminPhone,
-                      modifier = Modifier.height(54.dp).testTag("save_admin_whatsapp_button"),
-                      shape = RoundedCornerShape(12.dp),
+                      colors =
+                        ButtonDefaults.buttonColors(
+                          containerColor = ArgCelesteBright,
+                          contentColor = DarkTextOnCyan,
+                        ),
+                      contentPadding = PaddingValues(0.dp),
+                      modifier =
+                        Modifier.size(54.dp).testTag("save_admin_whatsapp_button"),
+                      shape = RoundedCornerShape(14.dp),
                     ) {
                       Icon(
                         imageVector = Icons.Filled.Save,
                         contentDescription = "Guardar WhatsApp de Admin",
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(22.dp),
                       )
                     }
                   }
@@ -798,29 +838,31 @@ fun UserAccessAdminDialog(
 private fun AdminMetricPill(
   label: String,
   value: String,
-  containerColor: androidx.compose.ui.graphics.Color,
-  contentColor: androidx.compose.ui.graphics.Color,
+  containerColor: Color,
+  contentColor: Color,
   modifier: Modifier = Modifier,
+  borderColor: Color = ArgNightBorder,
 ) {
   Surface(
     modifier = modifier,
-    shape = RoundedCornerShape(12.dp),
+    shape = RoundedCornerShape(14.dp),
     color = containerColor,
+    border = BorderStroke(1.dp, borderColor),
   ) {
     Column(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+      modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Text(
         text = value,
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
         color = contentColor,
       )
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        color = contentColor.copy(alpha = 0.85f),
+        color = contentColor.copy(alpha = 0.88f),
       )
     }
   }
@@ -1031,20 +1073,12 @@ private fun AuthorizedUserCard(
       }
     }
 
-  Card(
-    modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border =
-      BorderStroke(
-        width = 1.dp,
-        color =
-          if (user.enabled) MaterialTheme.colorScheme.outlineVariant
-          else MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
-      ),
+  MalvinasCard(
+    borderColor = if (user.enabled) ArgNightBorder else CoralExpense.copy(alpha = 0.55f),
+    contentPadding = PaddingValues(14.dp),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      modifier = Modifier.fillMaxWidth(),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
@@ -1059,23 +1093,28 @@ private fun AuthorizedUserCard(
           ) {
             Text(
               text = user.displayName,
-              style = MaterialTheme.typography.titleMedium,
+              style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
+              color = DarkTextPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f, fill = false),
             )
             Surface(
-              shape = RoundedCornerShape(8.dp),
-              color =
-                if (user.enabled) MaterialTheme.colorScheme.tertiaryContainer
-                else MaterialTheme.colorScheme.errorContainer,
+              shape = RoundedCornerShape(50),
+              color = if (user.enabled) EmeraldBadgeFill else CoralContainerDark,
+              border =
+                BorderStroke(
+                  1.dp,
+                  if (user.enabled) EmeraldIncome.copy(alpha = 0.65f) else CoralExpense.copy(alpha = 0.6f),
+                ),
             ) {
               Text(
                 text = if (user.enabled) "Habilitado" else "Deshabilitado",
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color =
-                  if (user.enabled) MaterialTheme.colorScheme.onTertiaryContainer
-                  else MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                fontWeight = FontWeight.Bold,
+                color = if (user.enabled) Color.White else Color(0xFFFFD6DC),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
               )
             }
           }
@@ -1084,14 +1123,15 @@ private fun AuthorizedUserCard(
             text = "@${user.email}",
             style = MaterialTheme.typography.bodyMedium,
             fontFamily = FontFamily.Monospace,
-            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            color = ArgCelesteBright,
           )
           Text(
             text =
               if (user.boundUid.isNotBlank()) "$lastAccessLabel · Verificado con PIN"
               else "$lastAccessLabel · Esperando verificación PIN",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = DarkTextSecondary,
           )
           if (user.lastDeviceInfo.isNotBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
@@ -1102,14 +1142,14 @@ private fun AuthorizedUserCard(
               Icon(
                 imageVector = Icons.Filled.Smartphone,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = ArgCelesteBright,
                 modifier = Modifier.size(14.dp),
               )
               Text(
                 text = "Dispositivo: ${user.lastDeviceInfo}",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = DarkTextSecondary,
               )
             }
           }
@@ -1118,7 +1158,7 @@ private fun AuthorizedUserCard(
             Text(
               text = user.notes,
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = DarkTextSecondary,
             )
           }
         }
@@ -1126,34 +1166,46 @@ private fun AuthorizedUserCard(
         Switch(
           checked = user.enabled,
           onCheckedChange = onToggleEnabled,
+          colors = MalvinasStyles.switchColors(),
           modifier = Modifier.testTag("user_access_toggle_${user.email}"),
         )
       }
 
-      HorizontalDivider()
+      MalvinasSubtleDivider()
 
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f, fill = false),
+        ) {
           OutlinedButton(
             onClick = onResetPassword,
-            modifier = Modifier.testTag("user_reset_password_${user.email}"),
+            shape = MalvinasStyles.PillShape,
+            border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.7f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = ArgCelesteBright),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("user_reset_password_${user.email}"),
           ) {
             Icon(
               imageVector = Icons.Filled.Key,
               contentDescription = null,
               modifier = Modifier.size(16.dp),
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Clave")
+            Spacer(modifier = Modifier.width(5.dp))
+            Text("Clave", maxLines = 1)
           }
           if (user.boundUid.isNotBlank()) {
             OutlinedButton(
               onClick = onUnbindDevice,
-              modifier = Modifier.testTag("user_unbind_${user.email}"),
+              shape = MalvinasStyles.PillShape,
+              border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.7f)),
+              colors = ButtonDefaults.outlinedButtonColors(contentColor = ArgCelesteBright),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.heightIn(min = 48.dp).testTag("user_unbind_${user.email}"),
             ) {
               Icon(
                 imageVector = Icons.Filled.LinkOff,
@@ -1161,49 +1213,54 @@ private fun AuthorizedUserCard(
                 modifier = Modifier.size(16.dp),
               )
               Spacer(modifier = Modifier.width(4.dp))
-              Text("Pedir PIN")
+              Text("Pedir PIN", maxLines = 1)
             }
           }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
           IconButton(
             onClick = onShareUserAndPayment,
-            modifier = Modifier.testTag("user_share_payment_${user.email}"),
+            modifier = Modifier.size(48.dp).testTag("user_share_payment_${user.email}"),
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Filled.Send,
               contentDescription = "Enviar datos de usuario y método de pago a ${user.displayName}",
-              tint = MaterialTheme.colorScheme.tertiary,
+              tint = EmeraldIncome,
+              modifier = Modifier.size(20.dp),
             )
           }
           IconButton(
             onClick = onViewHistory,
-            modifier = Modifier.testTag("user_history_${user.email}"),
+            modifier = Modifier.size(48.dp).testTag("user_history_${user.email}"),
           ) {
             Icon(
               imageVector = Icons.Filled.History,
               contentDescription = "Ver historial de accesos de ${user.displayName}",
-              tint = MaterialTheme.colorScheme.primary,
+              tint = ArgCelesteBright,
+              modifier = Modifier.size(20.dp),
             )
           }
           IconButton(
             onClick = onEdit,
-            modifier = Modifier.testTag("user_edit_${user.email}"),
+            modifier = Modifier.size(48.dp).testTag("user_edit_${user.email}"),
           ) {
             Icon(
               imageVector = Icons.Filled.Edit,
               contentDescription = "Editar usuario ${user.displayName}",
+              tint = DarkTextPrimary,
+              modifier = Modifier.size(20.dp),
             )
           }
           IconButton(
             onClick = onDelete,
-            modifier = Modifier.testTag("user_delete_${user.email}"),
+            modifier = Modifier.size(48.dp).testTag("user_delete_${user.email}"),
           ) {
             Icon(
               imageVector = Icons.Filled.DeleteOutline,
               contentDescription = "Eliminar usuario ${user.displayName}",
-              tint = MaterialTheme.colorScheme.error,
+              tint = CoralExpense,
+              modifier = Modifier.size(20.dp),
             )
           }
         }
@@ -1235,6 +1292,7 @@ private fun AccessHistoryDialog(
   ) {
     Scaffold(
       modifier = Modifier.fillMaxSize().testTag("access_history_dialog"),
+      containerColor = ArgNightBg,
       topBar = {
         Column {
           TopAppBar(
@@ -1244,6 +1302,7 @@ private fun AccessHistoryDialog(
                   text = "Historial de accesos",
                   style = MaterialTheme.typography.titleLarge,
                   fontWeight = FontWeight.Bold,
+                  color = DarkTextPrimary,
                 )
                 Text(
                   text =
@@ -1253,7 +1312,7 @@ private fun AccessHistoryDialog(
                       "Filtrado por @$filterAccountId (${filteredLogs.size})"
                     },
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color = DarkTextSecondary,
                 )
               }
             },
@@ -1262,22 +1321,23 @@ private fun AccessHistoryDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("close_access_history_button"),
               ) {
-                Icon(Icons.Filled.Close, contentDescription = "Cerrar historial de accesos")
+                Icon(
+                  Icons.Filled.Close,
+                  contentDescription = "Cerrar historial de accesos",
+                  tint = DarkTextPrimary,
+                )
               }
             },
             actions = {
               if (!filterAccountId.isNullOrBlank()) {
                 TextButton(onClick = onClearFilter) {
-                  Text("Ver todos")
+                  Text("Ver todos", color = ArgCelesteBright)
                 }
               }
             },
-            colors =
-              TopAppBarDefaults.topAppBarColors(
-                containerColor = MaterialTheme.colorScheme.background
-              ),
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = NavChromeBg),
           )
-          AlbicelesteRibbonStripe(height = 4.dp, showSunBadge = true)
+          CyanGlowDivider(height = 2.dp)
         }
       },
     ) { innerPadding ->

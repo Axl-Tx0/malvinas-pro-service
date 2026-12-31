@@ -443,149 +443,138 @@ fun AppLockSettingsCard(
   var showPinDialog by remember { mutableStateOf(false) }
   var showDisableDialog by remember { mutableStateOf(false) }
 
-  Card(
-    modifier = modifier.fillMaxWidth().testTag("settings_app_lock_card"),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  com.example.ui.components.MalvinasCard(
+    modifier = modifier.testTag("settings_app_lock_card"),
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp),
   ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-      AlbicelesteRibbonStripe(height = 4.dp, showSunBadge = false)
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Icon(
-            imageVector = if (config.enabled) Icons.Filled.Shield else Icons.Filled.LockOpen,
-            contentDescription = null,
-            tint =
-              if (config.enabled) MaterialTheme.colorScheme.tertiary
-              else MaterialTheme.colorScheme.primary,
+        com.example.ui.components.MalvinasSectionIconBadge(
+          icon = if (config.enabled) Icons.Filled.Shield else Icons.Filled.LockOpen,
+          tint =
+            if (config.enabled) com.example.ui.theme.EmeraldIncome
+            else com.example.ui.theme.ArgCelesteBright,
+          containerColor =
+            if (config.enabled) com.example.ui.theme.EmeraldContainerDark
+            else com.example.ui.theme.ArgNightSurfaceVariant,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Bloqueo al abrir",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = com.example.ui.theme.DarkTextPrimary,
           )
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Bloqueo al abrir (Huella / PIN)",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-              text =
-                if (config.enabled) {
-                  "Protección activa con PIN de ${config.pinLength} dígitos" +
-                    if (config.biometricEnabled) " + biometría." else "."
-                } else {
-                  "Protegé tus saldos y clientes pidiendo PIN o huella cada vez que abrís la app."
-                },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          Text(
+            text =
+              if (config.enabled) {
+                "Protección activa · PIN de ${config.pinLength} dígitos" +
+                  if (config.biometricEnabled) " + biometría." else "."
+              } else {
+                "PIN o huella para proteger tus saldos y clientes."
+              },
+            style = MaterialTheme.typography.bodySmall,
+            color = com.example.ui.theme.DarkTextSecondary,
+          )
+        }
+        if (!config.enabled) {
+          com.example.ui.components.MalvinasOutlinedCyanButton(
+            text = "Activar",
+            leadingIcon = Icons.Filled.Lock,
+            onClick = { showPinDialog = true },
+            modifier = Modifier.testTag("settings_enable_app_lock_button"),
+          )
+        }
+      }
+
+      if (config.enabled) {
+        if (biometricSupported) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = "Desbloquear con huella / rostro",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = com.example.ui.theme.DarkTextPrimary,
+              )
+              Text(
+                text = "Usa el lector biométrico de tu teléfono antes de pedir el PIN.",
+                style = MaterialTheme.typography.bodySmall,
+                color = com.example.ui.theme.DarkTextSecondary,
+              )
+            }
+            Switch(
+              checked = config.biometricEnabled,
+              onCheckedChange = { enabled ->
+                AppLockStore.setBiometricEnabled(context, enabled)
+                config = AppLockStore.getConfig(context)
+                onNotify(
+                  if (enabled) "Desbloqueo biométrico activado"
+                  else "Desbloqueo biométrico desactivado"
+                )
+              },
+              colors = com.example.ui.components.MalvinasStyles.switchColors(),
+              modifier = Modifier.testTag("settings_biometric_switch"),
             )
           }
         }
 
-        if (!config.enabled) {
-          Button(
-            onClick = { showPinDialog = true },
-            modifier = Modifier.fillMaxWidth().testTag("settings_enable_app_lock_button"),
-            shape = RoundedCornerShape(12.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Lock,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
+        com.example.ui.components.MalvinasSubtleDivider()
+
+        Text(
+          text = "Bloquear automáticamente al volver del fondo:",
+          style = MaterialTheme.typography.labelMedium,
+          color = com.example.ui.theme.DarkTextSecondary,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          BG_DELAY_OPTIONS.forEach { (seconds, label) ->
+            com.example.ui.components.MalvinasGoldPillChip(
+              label = label,
+              selected = config.lockOnBackgroundSeconds == seconds,
+              onClick = {
+                AppLockStore.setBackgroundLockSeconds(context, seconds)
+                config = AppLockStore.getConfig(context)
+              },
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Activar bloqueo con PIN / Huella")
           }
-        } else {
-          if (biometricSupported) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                  text = "Desbloquear con huella / rostro",
-                  style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                  text = "Usa el lector biométrico de tu teléfono antes de pedir el PIN.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                checked = config.biometricEnabled,
-                onCheckedChange = { enabled ->
-                  AppLockStore.setBiometricEnabled(context, enabled)
-                  config = AppLockStore.getConfig(context)
-                  onNotify(
-                    if (enabled) "Desbloqueo biométrico activado"
-                    else "Desbloqueo biométrico desactivado"
-                  )
-                },
-                modifier = Modifier.testTag("settings_biometric_switch"),
-              )
-            }
-          }
+        }
 
-          HorizontalDivider()
-
-          Text(
-            text = "Bloquear automáticamente al volver del fondo:",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          com.example.ui.components.MalvinasOutlinedCyanButton(
+            text = "Cambiar PIN",
+            onClick = { showPinDialog = true },
+            modifier = Modifier.weight(1f),
           )
-          Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            BG_DELAY_OPTIONS.forEach { (seconds, label) ->
-              FilterChip(
-                selected = config.lockOnBackgroundSeconds == seconds,
-                onClick = {
-                  AppLockStore.setBackgroundLockSeconds(context, seconds)
-                  config = AppLockStore.getConfig(context)
-                },
-                label = { Text(label) },
-              )
-            }
-          }
+          com.example.ui.components.MalvinasCyanButton(
+            text = "Bloquear",
+            leadingIcon = Icons.Filled.Lock,
+            onClick = lockAppNow,
+            modifier = Modifier.weight(1f).testTag("settings_lock_now_button"),
+          )
+        }
 
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            OutlinedButton(
-              onClick = { showPinDialog = true },
-              modifier = Modifier.weight(1f),
-            ) {
-              Text("Cambiar PIN")
-            }
-            FilledTonalButton(
-              onClick = lockAppNow,
-              modifier = Modifier.weight(1f).testTag("settings_lock_now_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Lock,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Bloquear ahora")
-            }
-          }
-
-          TextButton(
-            onClick = { showDisableDialog = true },
-            modifier = Modifier.align(Alignment.End),
-          ) {
-            Text("Desactivar bloqueo", color = MaterialTheme.colorScheme.error)
-          }
+        TextButton(
+          onClick = { showDisableDialog = true },
+          modifier = Modifier.align(Alignment.End),
+        ) {
+          Text("Desactivar bloqueo", color = com.example.ui.theme.CoralExpense)
         }
       }
     }

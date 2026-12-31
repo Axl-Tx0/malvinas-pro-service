@@ -3,9 +3,11 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Code
@@ -28,14 +31,9 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -48,12 +46,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.example.ui.theme.ArgCelesteBright
+import com.example.ui.theme.ArgCelesteContainerDark
+import com.example.ui.theme.ArgNightBorder
+import com.example.ui.theme.ArgNightSurface
+import com.example.ui.theme.ArgNightSurfaceVariant
+import com.example.ui.theme.ArgSolBorder
+import com.example.ui.theme.ArgSolContainerDark
+import com.example.ui.theme.CoralContainerDark
+import com.example.ui.theme.CoralExpense
+import com.example.ui.theme.DarkTextOnCyan
+import com.example.ui.theme.DarkTextPrimary
+import com.example.ui.theme.DarkTextSecondary
+import com.example.ui.theme.EmeraldBadgeFill
+import com.example.ui.theme.EmeraldContainerDark
+import com.example.ui.theme.EmeraldIncome
 import com.example.ui.viewmodel.CloudSyncUiState
+import com.example.util.AccessControlConfig
 import com.example.util.EffectiveAppUpdate
 import com.example.util.Formatters
 import com.example.util.GitHubReleaseUpdater
@@ -79,98 +94,87 @@ fun CloudSyncAndBackupCard(
   isAdmin: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
-  Card(
-    modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  MalvinasCard(
+    modifier = modifier,
+    contentPadding = PaddingValues(16.dp),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
       ) {
-        Icon(
-          imageVector = Icons.Filled.CloudDone,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.tertiary,
-          modifier = Modifier.size(22.dp),
+        MalvinasSectionIconBadge(
+          icon = Icons.Filled.CloudDone,
+          tint = EmeraldIncome,
+          containerColor = EmeraldContainerDark,
+          size = 42.dp,
+          iconSize = 22.dp,
         )
         Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = "Nube de tu cuenta de Google",
+            text = "Nube de Google",
             style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
+            color = DarkTextPrimary,
           )
           Text(
             text = "Todos tus ingresos, gastos, clientes, revendedores y plantillas se guardan en tiempo real.",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = DarkTextSecondary,
           )
         }
       }
 
       Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF042230),
+        border = BorderStroke(1.dp, ArgNightBorder),
       ) {
         Column(
-          modifier = Modifier.fillMaxWidth().padding(12.dp),
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Text(
-            text = userName?.takeIf { it.isNotBlank() } ?: "Cuenta de Google conectada",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-          )
-          if (!userEmail.isNullOrBlank()) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                text = userEmail,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f, fill = false),
-              )
-              if (isAdmin || com.example.util.AccessControlConfig.isAdminEmail(userEmail)) {
-                Surface(
-                  shape = RoundedCornerShape(8.dp),
-                  color = MaterialTheme.colorScheme.secondary,
-                ) {
-                  Text(
-                    text = com.example.util.AccessControlConfig.ADMIN_ROLE_LABEL,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSecondary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                  )
-                }
-              }
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = userName?.takeIf { it.isNotBlank() } ?: "Cuenta de Google conectada",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = DarkTextPrimary,
+              modifier = Modifier.weight(1f, fill = false),
+            )
+            if (isAdmin || AccessControlConfig.isAdminEmail(userEmail)) {
+              MalvinasRoleBadge(text = AccessControlConfig.ADMIN_ROLE_LABEL)
             }
+          }
+          if (!userEmail.isNullOrBlank()) {
+            Text(
+              text = userEmail,
+              style = MaterialTheme.typography.bodyMedium,
+              color = DarkTextSecondary,
+            )
           }
           Text(
             text = "$transactionsCount movimientos · $vpnAccountsCount clientes · $resellersCount revendedores",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            color = ArgCelesteBright,
           )
           cloudSyncState.lastReport?.let { report ->
             Text(
               text = "Última verificación en servidor: ${formatDateTime(report.syncedAtMillis)} (${report.totalRecords} docs)",
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.tertiary,
+              color = EmeraldIncome,
             )
           }
           cloudSyncState.lastError?.let { errorMsg ->
             Text(
               text = errorMsg,
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.error,
+              color = CoralExpense,
             )
           }
         }
@@ -179,17 +183,24 @@ fun CloudSyncAndBackupCard(
       Button(
         onClick = onSyncNow,
         enabled = !cloudSyncState.isSyncing,
-        modifier = Modifier.fillMaxWidth().testTag("sync_cloud_now_button"),
-        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sync_cloud_now_button"),
+        shape = MalvinasStyles.PillShape,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = ArgCelesteBright,
+            contentColor = DarkTextOnCyan,
+            disabledContainerColor = ArgCelesteBright.copy(alpha = 0.4f),
+            disabledContentColor = DarkTextOnCyan.copy(alpha = 0.7f),
+          ),
       ) {
         if (cloudSyncState.isSyncing) {
           CircularProgressIndicator(
             modifier = Modifier.size(18.dp),
             strokeWidth = 2.dp,
-            color = MaterialTheme.colorScheme.onPrimary,
+            color = DarkTextOnCyan,
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Sincronizando con Google...")
+          Text("Sincronizando con Google...", fontWeight = FontWeight.Bold)
         } else {
           Icon(
             imageVector = Icons.Filled.Sync,
@@ -197,7 +208,7 @@ fun CloudSyncAndBackupCard(
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Sincronizar con la nube ahora")
+          Text("Sincronizar ahora", fontWeight = FontWeight.Bold)
         }
       }
 
@@ -205,55 +216,32 @@ fun CloudSyncAndBackupCard(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        FilledTonalButton(
+        MalvinasGoldButton(
+          text = "Copia en Drive",
+          leadingIcon = Icons.Filled.CloudUpload,
           onClick = onExportBackup,
           enabled = !cloudSyncState.isSyncing,
+          shape = MalvinasStyles.PillShape,
           modifier = Modifier.weight(1f).testTag("export_cloud_backup_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.CloudUpload,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Copia Drive", maxLines = 1)
-        }
+        )
 
-        OutlinedButton(
+        MalvinasOutlinedCyanButton(
+          text = "Restaurar",
+          leadingIcon = Icons.Filled.Restore,
           onClick = onImportBackup,
           enabled = !cloudSyncState.isSyncing,
           modifier = Modifier.weight(1f).testTag("import_cloud_backup_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.Restore,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Restaurar", maxLines = 1)
-        }
+        )
       }
 
-      HorizontalDivider()
+      MalvinasSubtleDivider()
 
-      OutlinedButton(
+      MalvinasDangerOutlinedButton(
+        text = "Cambiar cuenta de Google / Cerrar sesión",
+        leadingIcon = Icons.AutoMirrored.Filled.Logout,
         onClick = onSignOut,
         modifier = Modifier.fillMaxWidth().testTag("settings_sign_out_button"),
-        colors =
-          ButtonDefaults.outlinedButtonColors(
-            contentColor = MaterialTheme.colorScheme.error
-          ),
-      ) {
-        Icon(
-          imageVector = Icons.AutoMirrored.Filled.Logout,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("Cambiar cuenta de Google / Cerrar sesión")
-      }
+      )
     }
   }
 }
@@ -311,37 +299,66 @@ fun AppUpdateSectionCard(
   var publishMandatory by
     remember(updatesConfig.isMandatory) { mutableStateOf(updatesConfig.isMandatory) }
 
-  Card(
-    modifier = modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.large,
-    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+  MalvinasCard(
+    modifier = modifier,
+    contentPadding = PaddingValues(16.dp),
   ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Icon(
-          imageVector = Icons.Filled.SystemUpdate,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(22.dp),
+        MalvinasSectionIconBadge(
+          icon = Icons.Filled.SystemUpdate,
+          tint = ArgCelesteBright,
+          containerColor = Color(0xFF063A59),
+          size = 40.dp,
+          iconSize = 22.dp,
         )
         Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Actualizaciones de la app",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold,
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              text = "Actualizaciones de la app",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+              color = DarkTextPrimary,
+              modifier = Modifier.weight(1f, fill = false),
+            )
+            if (effectiveUpdate == null && githubUpdateState is GitHubUpdateUiState.UpToDate) {
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = EmeraldBadgeFill,
+                border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.65f)),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.CheckCircle,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                  )
+                  Text(
+                    text = "Al día",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                  )
+                }
+              }
+            }
+          }
           Text(
             text =
               "Versión instalada v${versionInfo.versionName} (Compilación ${versionInfo.versionCode})",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = DarkTextSecondary,
           )
         }
       }
@@ -350,7 +367,7 @@ fun AppUpdateSectionCard(
         Text(
           text = "Última instalación: ${Formatters.formatDate(versionInfo.lastUpdatedMillis)}",
           style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = DarkTextSecondary,
         )
       }
 
@@ -358,7 +375,8 @@ fun AppUpdateSectionCard(
         Surface(
           modifier = Modifier.fillMaxWidth(),
           shape = RoundedCornerShape(10.dp),
-          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+          color = ArgCelesteContainerDark.copy(alpha = 0.7f),
+          border = BorderStroke(1.dp, ArgNightBorder),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -368,14 +386,14 @@ fun AppUpdateSectionCard(
             Icon(
               imageVector = Icons.Filled.Code,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
+              tint = ArgCelesteBright,
               modifier = Modifier.size(18.dp),
             )
             Text(
               text = "github.com/$githubRepo",
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.SemiBold,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              color = DarkTextPrimary,
             )
           }
         }
@@ -383,29 +401,25 @@ fun AppUpdateSectionCard(
 
       if (effectiveUpdate != null) {
         val sizeLabel = GitHubReleaseUpdater.formatSizeMb(effectiveUpdate.apkSizeBytes)
+        val isMandatory = effectiveUpdate.isMandatory
         Surface(
           modifier = Modifier.fillMaxWidth(),
-          shape = RoundedCornerShape(12.dp),
-          color =
-            if (effectiveUpdate.isMandatory) {
-              MaterialTheme.colorScheme.errorContainer
-            } else {
-              MaterialTheme.colorScheme.primaryContainer
-            },
+          shape = RoundedCornerShape(14.dp),
+          color = if (isMandatory) CoralContainerDark else ArgCelesteContainerDark,
+          border =
+            BorderStroke(
+              1.dp,
+              if (isMandatory) CoralExpense.copy(alpha = 0.7f) else ArgCelesteBright.copy(alpha = 0.7f),
+            ),
         ) {
-          val contentColor =
-            if (effectiveUpdate.isMandatory) {
-              MaterialTheme.colorScheme.onErrorContainer
-            } else {
-              MaterialTheme.colorScheme.onPrimaryContainer
-            }
+          val contentColor = if (isMandatory) Color(0xFFFFE1E5) else Color(0xFFD6F6FF)
           Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Text(
               text =
-                if (effectiveUpdate.isMandatory) {
+                if (isMandatory) {
                   "Actualización obligatoria: ${effectiveUpdate.title}"
                 } else {
                   "Nueva versión disponible: ${effectiveUpdate.title}"
@@ -437,25 +451,12 @@ fun AppUpdateSectionCard(
               style = MaterialTheme.typography.labelSmall,
               color = contentColor.copy(alpha = 0.85f),
             )
-            Button(
+            MalvinasCyanButton(
+              text = if (effectiveUpdate.isDirectApk) "Descargar APK ahora" else "Abrir actualización",
+              leadingIcon = Icons.Filled.Download,
               onClick = { onOpenUpdateDownload(effectiveUpdate.downloadUrl) },
               modifier = Modifier.fillMaxWidth().testTag("download_github_update_button"),
-              shape = RoundedCornerShape(12.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Filled.Download,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.width(8.dp))
-              Text(
-                if (effectiveUpdate.isDirectApk) {
-                  "Descargar APK ahora"
-                } else {
-                  "Abrir actualización"
-                }
-              )
-            }
+            )
           }
         }
       }
@@ -473,7 +474,7 @@ fun AppUpdateSectionCard(
                   "Todavía no se vinculó un repositorio de GitHub para actualizaciones."
                 },
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = DarkTextSecondary,
             )
           }
         }
@@ -481,7 +482,7 @@ fun AppUpdateSectionCard(
           Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
+            color = ArgNightSurfaceVariant,
           ) {
             Text(
               text =
@@ -491,7 +492,7 @@ fun AppUpdateSectionCard(
                   "El administrador aún no configuró el repositorio de GitHub."
                 },
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = DarkTextSecondary,
               modifier = Modifier.padding(10.dp),
             )
           }
@@ -501,10 +502,15 @@ fun AppUpdateSectionCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+              modifier = Modifier.size(18.dp),
+              strokeWidth = 2.dp,
+              color = ArgCelesteBright,
+            )
             Text(
               text = "Consultando último Release en GitHub...",
               style = MaterialTheme.typography.bodySmall,
+              color = DarkTextSecondary,
             )
           }
         }
@@ -513,13 +519,14 @@ fun AppUpdateSectionCard(
             Surface(
               modifier = Modifier.fillMaxWidth(),
               shape = RoundedCornerShape(10.dp),
-              color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+              color = EmeraldContainerDark,
+              border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.45f)),
             ) {
               Text(
                 text =
                   "Tenés la última versión al día (instalada v${githubUpdateState.installedVersion} · último release ${githubUpdateState.latestTag}).",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                color = Color(0xFFD2F9E6),
                 modifier = Modifier.padding(10.dp),
               )
             }
@@ -530,7 +537,7 @@ fun AppUpdateSectionCard(
           Text(
             text = githubUpdateState.message,
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
+            color = CoralExpense,
           )
         }
       }
@@ -539,61 +546,54 @@ fun AppUpdateSectionCard(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        OutlinedButton(
+        MalvinasOutlinedCyanButton(
+          text = "Buscar ahora",
+          leadingIcon = Icons.Filled.Refresh,
           onClick = onCheckGitHubUpdates,
           enabled = githubUpdateState !is GitHubUpdateUiState.Checking,
           modifier = Modifier.weight(1f).testTag("check_github_update_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.Refresh,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Buscar ahora", maxLines = 1)
-        }
-
-        OutlinedButton(
+        )
+        MalvinasOutlinedCyanButton(
+          text = "Ver releases",
+          leadingIcon = Icons.AutoMirrored.Filled.OpenInNew,
           onClick = onOpenGitHubReleases,
           enabled = hasValidRepo,
-          modifier = Modifier.weight(0.9f).testTag("open_github_releases_button"),
-          shape = RoundedCornerShape(12.dp),
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Ver releases", maxLines = 1)
-        }
+          modifier = Modifier.weight(1f).testTag("open_github_releases_button"),
+        )
       }
 
       if (isAdmin) {
-        HorizontalDivider()
+        MalvinasSubtleDivider()
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Icon(
-            imageVector = Icons.Filled.Campaign,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(20.dp),
+          MalvinasSectionIconBadge(
+            icon = Icons.Filled.Campaign,
+            tint = ArgCelesteBright,
+            containerColor = Color(0xFF063A59),
+            size = 38.dp,
+            iconSize = 20.dp,
           )
           Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Publicar actualización para todos (Admin)",
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = "Publicar actualización",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = DarkTextPrimary,
+              )
+              MalvinasRoleBadge(text = "Admin")
+            }
             Text(
               text =
                 "Cuando publicás acá o subís un Release a GitHub, todos los celulares detectan el aviso y les pide actualizar.",
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = DarkTextSecondary,
             )
           }
         }
@@ -601,8 +601,9 @@ fun AppUpdateSectionCard(
         if (updatesConfig.publishedActive) {
           Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+            shape = RoundedCornerShape(12.dp),
+            color = EmeraldContainerDark,
+            border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.45f)),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -623,13 +624,13 @@ fun AppUpdateSectionCard(
                     },
                   style = MaterialTheme.typography.labelLarge,
                   fontWeight = FontWeight.Bold,
-                  color = MaterialTheme.colorScheme.onTertiaryContainer,
+                  color = Color(0xFFD2F9E6),
                 )
                 if (updatesConfig.publishedAtMillis > 0L) {
                   Text(
                     text = "Publicado: ${formatDateTime(updatesConfig.publishedAtMillis)}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    color = Color(0xFFA7EFC8),
                   )
                 }
               }
@@ -641,17 +642,20 @@ fun AppUpdateSectionCard(
                 Icon(
                   imageVector = Icons.Filled.DeleteOutline,
                   contentDescription = null,
+                  tint = CoralExpense,
                   modifier = Modifier.size(16.dp),
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Retirar")
+                Text("Retirar", color = CoralExpense)
               }
             }
           }
         }
 
         if (githubAvailableRelease != null) {
-          OutlinedButton(
+          MalvinasOutlinedCyanButton(
+            text = "Usar último Release (${githubAvailableRelease.tagName})",
+            leadingIcon = Icons.Filled.Download,
             onClick = {
               publishVersion = githubAvailableRelease.tagName
               publishCodeText = ""
@@ -660,16 +664,7 @@ fun AppUpdateSectionCard(
               publishUrl = githubAvailableRelease.bestOpenUrl
             },
             modifier = Modifier.fillMaxWidth().testTag("prefill_from_github_release_button"),
-            shape = RoundedCornerShape(12.dp),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Download,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Usar datos del último Release (${githubAvailableRelease.tagName})")
-          }
+          )
         }
 
         Row(
@@ -681,6 +676,8 @@ fun AppUpdateSectionCard(
             onValueChange = { if (it.length <= 32) publishVersion = it },
             label = { Text("Versión (ej: v1.0.9)") },
             singleLine = true,
+            shape = MalvinasStyles.FieldShape,
+            colors = MalvinasStyles.textFieldColors(),
             modifier = Modifier.weight(1.1f).testTag("publish_update_version_input"),
           )
           OutlinedTextField(
@@ -692,6 +689,8 @@ fun AppUpdateSectionCard(
             label = { Text("Comp. mín.") },
             placeholder = { Text("2") },
             singleLine = true,
+            shape = MalvinasStyles.FieldShape,
+            colors = MalvinasStyles.textFieldColors(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.weight(0.9f).testTag("publish_update_code_input"),
           )
@@ -703,6 +702,8 @@ fun AppUpdateSectionCard(
           label = { Text("Título del aviso (opcional)") },
           placeholder = { Text("Malvinas Pro Service $publishVersion") },
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("publish_update_title_input"),
         )
 
@@ -713,6 +714,8 @@ fun AppUpdateSectionCard(
           placeholder = { Text("Guía interactiva para correos nuevos, mejoras...") },
           minLines = 2,
           maxLines = 4,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("publish_update_notes_input"),
         )
 
@@ -722,9 +725,14 @@ fun AppUpdateSectionCard(
           label = { Text("Enlace https:// de descarga (opcional)") },
           placeholder = { Text("https://github.com/$githubRepo/releases/latest") },
           supportingText = {
-            Text("Si lo dejás vacío, abre automáticamente el último APK/Release de tu GitHub.")
+            Text(
+              "Si lo dejás vacío, abre automáticamente el último APK/Release de tu GitHub.",
+              color = DarkTextSecondary,
+            )
           },
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("publish_update_url_input"),
         )
 
@@ -737,17 +745,19 @@ fun AppUpdateSectionCard(
             Text(
               text = "Actualización obligatoria",
               style = MaterialTheme.typography.bodyMedium,
-              fontWeight = FontWeight.Medium,
+              fontWeight = FontWeight.SemiBold,
+              color = DarkTextPrimary,
             )
             Text(
               text = "Pide actualizar sin botón de 'Más tarde' hasta instalar la nueva versión.",
               style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              color = DarkTextSecondary,
             )
           }
           Switch(
             checked = publishMandatory,
             onCheckedChange = { publishMandatory = it },
+            colors = MalvinasStyles.switchColors(),
             modifier = Modifier.testTag("publish_update_mandatory_switch"),
           )
         }
@@ -764,17 +774,22 @@ fun AppUpdateSectionCard(
             )
           },
           enabled = !isPublishingUpdate,
-          modifier = Modifier.fillMaxWidth().testTag("publish_app_update_button"),
-          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("publish_app_update_button"),
+          shape = MalvinasStyles.PillShape,
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = ArgCelesteBright,
+              contentColor = DarkTextOnCyan,
+            ),
         ) {
           if (isPublishingUpdate) {
             CircularProgressIndicator(
               modifier = Modifier.size(16.dp),
               strokeWidth = 2.dp,
-              color = MaterialTheme.colorScheme.onPrimary,
+              color = DarkTextOnCyan,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Publicando aviso...")
+            Text("Publicando aviso...", fontWeight = FontWeight.Bold)
           } else {
             Icon(
               imageVector = Icons.Filled.Campaign,
@@ -782,11 +797,11 @@ fun AppUpdateSectionCard(
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Publicar actualización para todos")
+            Text("Publicar actualización para todos", fontWeight = FontWeight.Bold)
           }
         }
 
-        HorizontalDivider()
+        MalvinasSubtleDivider()
 
         OutlinedTextField(
           value = repoInput,
@@ -795,30 +810,54 @@ fun AppUpdateSectionCard(
           placeholder = { Text("usuario/malvinas-pro-service") },
           supportingText = {
             Text(
-              "Pegá usuario/repositorio o el enlace de tu repo público. Se aplica a todos los usuarios."
+              "Pegá usuario/repositorio o el enlace de tu repo público. Se aplica a todos los usuarios.",
+              color = DarkTextSecondary,
             )
           },
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("settings_github_repo_input"),
         )
-        FilledTonalButton(
+        Surface(
           onClick = { onSaveGitHubRepo(repoInput) },
           enabled = !isSavingRepo,
-          modifier = Modifier.fillMaxWidth().testTag("save_github_repo_button"),
-          shape = RoundedCornerShape(12.dp),
+          shape = MalvinasStyles.PillShape,
+          color = ArgSolContainerDark,
+          border = BorderStroke(1.dp, ArgSolBorder),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("save_github_repo_button"),
         ) {
-          if (isSavingRepo) {
-            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Guardando repositorio...")
-          } else {
-            Icon(
-              imageVector = Icons.Filled.Save,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Guardar repositorio de GitHub")
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            if (isSavingRepo) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 2.dp,
+                color = Color(0xFFFFF4CC),
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                "Guardando repositorio...",
+                color = Color(0xFFFFF4CC),
+                fontWeight = FontWeight.Bold,
+              )
+            } else {
+              Icon(
+                imageVector = Icons.Filled.Save,
+                contentDescription = null,
+                tint = Color(0xFFFFF2C2),
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(8.dp))
+              Text(
+                "Guardar repositorio de GitHub",
+                color = Color(0xFFFFF4CC),
+                fontWeight = FontWeight.Bold,
+              )
+            }
           }
         }
       }
@@ -835,8 +874,8 @@ fun PendingUpdateBanner(
   Surface(
     modifier = modifier.fillMaxWidth(),
     shape = RoundedCornerShape(14.dp),
-    color = MaterialTheme.colorScheme.primaryContainer,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+    color = ArgCelesteContainerDark,
+    border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.65f)),
   ) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -846,7 +885,7 @@ fun PendingUpdateBanner(
       Icon(
         imageVector = Icons.Filled.SystemUpdate,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
+        tint = ArgCelesteBright,
         modifier = Modifier.size(20.dp),
       )
       Column(modifier = Modifier.weight(1f)) {
@@ -854,20 +893,25 @@ fun PendingUpdateBanner(
           text = "Actualización disponible (${update.tagOrVersion})",
           style = MaterialTheme.typography.labelLarge,
           fontWeight = FontWeight.Bold,
-          color = MaterialTheme.colorScheme.onPrimaryContainer,
+          color = DarkTextPrimary,
         )
         Text(
           text = "Tocá Actualizar para bajar la nueva versión.",
           style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+          color = DarkTextSecondary,
         )
       }
       Button(
         onClick = onUpdateNow,
-        shape = RoundedCornerShape(10.dp),
+        shape = MalvinasStyles.PillShape,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = ArgCelesteBright,
+            contentColor = DarkTextOnCyan,
+          ),
         modifier = Modifier.testTag("banner_update_now_button"),
       ) {
-        Text("Actualizar")
+        Text("Actualizar", fontWeight = FontWeight.Bold)
       }
     }
   }
@@ -889,6 +933,9 @@ fun AppUpdatePromptDialog(
         onLater()
       }
     },
+    containerColor = ArgNightSurface,
+    titleContentColor = DarkTextPrimary,
+    textContentColor = DarkTextPrimary,
     properties =
       DialogProperties(
         dismissOnBackPress = !update.isMandatory,
@@ -898,15 +945,14 @@ fun AppUpdatePromptDialog(
       Icon(
         imageVector = Icons.Filled.SystemUpdate,
         contentDescription = null,
-        tint =
-          if (update.isMandatory) MaterialTheme.colorScheme.error
-          else MaterialTheme.colorScheme.primary,
+        tint = if (update.isMandatory) CoralExpense else ArgCelesteBright,
       )
     },
     title = {
       Text(
         if (update.isMandatory) "Actualización obligatoria"
-        else "Nueva actualización disponible"
+        else "Nueva actualización disponible",
+        fontWeight = FontWeight.Bold,
       )
     },
     text = {
@@ -915,6 +961,7 @@ fun AppUpdatePromptDialog(
           text = "${update.title} (${update.tagOrVersion})",
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
         )
         Text(
           text =
@@ -927,18 +974,19 @@ fun AppUpdatePromptDialog(
               if (sizeLabel.isNotBlank()) append(" · APK $sizeLabel")
             },
           style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          color = DarkTextSecondary,
         )
         if (update.notes.isNotBlank()) {
           Text(
             text = update.notes,
             style = MaterialTheme.typography.bodySmall,
+            color = DarkTextPrimary,
           )
         }
         Text(
           text = "Se instala directamente encima sin desinstalar ni perder tus datos.",
           style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.primary,
+          color = ArgCelesteBright,
         )
         if (canRetireAdminNotice) {
           TextButton(
@@ -948,10 +996,11 @@ fun AppUpdatePromptDialog(
             Icon(
               imageVector = Icons.Filled.DeleteOutline,
               contentDescription = null,
+              tint = CoralExpense,
               modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Retirar aviso (Admin)")
+            Text("Retirar aviso (Admin)", color = CoralExpense)
           }
         }
       }
@@ -959,9 +1008,15 @@ fun AppUpdatePromptDialog(
     confirmButton = {
       Button(
         onClick = onUpdateNow,
+        shape = MalvinasStyles.PillShape,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = ArgCelesteBright,
+            contentColor = DarkTextOnCyan,
+          ),
         modifier = Modifier.testTag("dialog_download_github_update_button"),
       ) {
-        Text("Actualizar ahora")
+        Text("Actualizar ahora", fontWeight = FontWeight.Bold)
       }
     },
     dismissButton =
@@ -971,7 +1026,7 @@ fun AppUpdatePromptDialog(
             onClick = onLater,
             modifier = Modifier.testTag("dialog_dismiss_github_update_button"),
           ) {
-            Text("Más tarde")
+            Text("Más tarde", color = ArgCelesteBright)
           }
         }
       } else {

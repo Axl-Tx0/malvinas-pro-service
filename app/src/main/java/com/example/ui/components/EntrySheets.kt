@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,32 +10,36 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocalOffer
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAddAlt1
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,14 +53,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.FinancialTransaction
 import com.example.data.model.ProfileType
 import com.example.data.model.ServicePlan
 import com.example.data.model.TransactionType
 import com.example.data.model.VpnAccount
+import com.example.ui.theme.ArgCelesteBright
+import com.example.ui.theme.ArgNightBg
+import com.example.ui.theme.ArgNightBorder
+import com.example.ui.theme.ArgNightSurface
+import com.example.ui.theme.ArgSolBorder
+import com.example.ui.theme.ArgSolContainerDark
+import com.example.ui.theme.ArgSolGold
+import com.example.ui.theme.CoralContainerDark
+import com.example.ui.theme.CoralExpense
+import com.example.ui.theme.DarkTextPrimary
+import com.example.ui.theme.DarkTextSecondary
+import com.example.ui.theme.EmeraldContainerDark
+import com.example.ui.theme.EmeraldIncome
 import com.example.util.Formatters
 import java.util.Calendar
 import java.util.TimeZone
@@ -93,6 +114,8 @@ fun TransactionEditorSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
+    containerColor = ArgNightSurface,
+    contentColor = DarkTextPrimary,
   ) {
     Column(
       modifier =
@@ -100,16 +123,44 @@ fun TransactionEditorSheet(
           .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp)
           .navigationBarsPadding()
+          .imePadding()
           .padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(
-        text = if (existing == null) "Nuevo movimiento" else "Editar movimiento",
-        style = MaterialTheme.typography.headlineSmall,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.AccountBalanceWallet,
+            contentDescription = null,
+            tint = ArgCelesteBright,
+            modifier = Modifier.size(24.dp),
+          )
+          Text(
+            text = if (existing == null) "Nuevo movimiento" else "Editar movimiento",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = DarkTextPrimary,
+          )
+        }
+        IconButton(onClick = onDismiss) {
+          Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = "Cerrar",
+            tint = ArgCelesteBright,
+          )
+        }
+      }
 
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
+      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        MalvinasGoldPillChip(
+          label = "Ingreso (+)",
           selected = txType == TransactionType.INCOME,
           onClick = {
             txType = TransactionType.INCOME
@@ -117,10 +168,13 @@ fun TransactionEditorSheet(
               category = "Servicios"
             }
           },
-          label = { Text("Ingreso (+)") },
+          selectedContainerColor = EmeraldContainerDark,
+          selectedBorderColor = EmeraldIncome,
+          selectedContentColor = Color(0xFFD2F9E6),
           modifier = Modifier.weight(1f).testTag("tx_type_income"),
         )
-        FilterChip(
+        MalvinasGoldPillChip(
+          label = "Gasto (-)",
           selected = txType == TransactionType.EXPENSE,
           onClick = {
             txType = TransactionType.EXPENSE
@@ -128,7 +182,9 @@ fun TransactionEditorSheet(
               category = "Servidores"
             }
           },
-          label = { Text("Gasto (-)") },
+          selectedContainerColor = CoralContainerDark,
+          selectedBorderColor = CoralExpense,
+          selectedContentColor = Color(0xFFFFD6DC),
           modifier = Modifier.weight(1f).testTag("tx_type_expense"),
         )
       }
@@ -142,6 +198,8 @@ fun TransactionEditorSheet(
         label = { Text("Concepto o descripción") },
         placeholder = { Text("Ej. Pago cliente Juan / Servidor VPS") },
         singleLine = true,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth().testTag("tx_title_input"),
       )
 
@@ -154,16 +212,26 @@ fun TransactionEditorSheet(
         label = { Text("Monto ($)") },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
         singleLine = true,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth().testTag("tx_amount_input"),
       )
 
-      Text("Categoría", style = MaterialTheme.typography.labelLarge)
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Text(
+        text = "Categoría",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        color = DarkTextSecondary,
+      )
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         categoryOptions.forEach { option ->
-          FilterChip(
+          MalvinasGoldPillChip(
+            label = option,
             selected = category == option,
             onClick = { category = option },
-            label = { Text(option) },
           )
         }
       }
@@ -175,9 +243,15 @@ fun TransactionEditorSheet(
         label = { Text("Fecha") },
         trailingIcon = {
           IconButton(onClick = { showDatePicker = true }) {
-            Icon(Icons.Filled.CalendarMonth, contentDescription = "Elegir fecha")
+            Icon(
+              Icons.Filled.CalendarMonth,
+              contentDescription = "Elegir fecha",
+              tint = ArgCelesteBright,
+            )
           }
         },
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth(),
       )
 
@@ -186,25 +260,30 @@ fun TransactionEditorSheet(
         onValueChange = { notes = it.take(300) },
         label = { Text("Notas (opcional)") },
         maxLines = 2,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth(),
       )
 
       if (validationError != null) {
         Text(
           text = validationError!!,
-          color = MaterialTheme.colorScheme.error,
+          color = CoralExpense,
           style = MaterialTheme.typography.bodySmall,
         )
       }
 
       Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-          Text("Cancelar")
-        }
-        Button(
+        MalvinasOutlinedCyanButton(
+          text = "Cancelar",
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+        )
+        MalvinasCyanButton(
+          text = "Guardar",
           onClick = {
             val amount = amountText.toDoubleOrNull()
             when {
@@ -214,9 +293,7 @@ fun TransactionEditorSheet(
             }
           },
           modifier = Modifier.weight(1f).testTag("tx_save_button"),
-        ) {
-          Text("Guardar")
-        }
+        )
       }
     }
   }
@@ -290,6 +367,8 @@ fun VpnEditorSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
+    containerColor = ArgNightSurface,
+    contentColor = DarkTextPrimary,
   ) {
     Column(
       modifier =
@@ -297,13 +376,40 @@ fun VpnEditorSheet(
           .verticalScroll(rememberScrollState())
           .padding(horizontal = 20.dp)
           .navigationBarsPadding()
+          .imePadding()
           .padding(bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Text(
-        text = if (existing == null) "Nuevo cliente" else "Editar cliente",
-        style = MaterialTheme.typography.headlineSmall,
-      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.PersonAddAlt1,
+            contentDescription = null,
+            tint = ArgCelesteBright,
+            modifier = Modifier.size(26.dp),
+          )
+          Text(
+            text = if (existing == null) "Nuevo cliente" else "Editar cliente",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = DarkTextPrimary,
+          )
+        }
+        IconButton(onClick = onDismiss) {
+          Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = "Cerrar",
+            tint = DarkTextPrimary,
+          )
+        }
+      }
 
       OutlinedTextField(
         value = clientName,
@@ -313,7 +419,10 @@ fun VpnEditorSheet(
         },
         label = { Text("Nombre del cliente") },
         placeholder = { Text("Ej. Sofía Ruiz") },
+        leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
         singleLine = true,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth().testTag("vpn_client_name_input"),
       )
 
@@ -322,8 +431,11 @@ fun VpnEditorSheet(
         onValueChange = { clientPhone = it.take(30) },
         label = { Text("WhatsApp / Teléfono (opcional)") },
         placeholder = { Text("Ej. +5491155551234") },
+        leadingIcon = { Icon(Icons.Filled.Phone, contentDescription = null) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
         singleLine = true,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth().testTag("vpn_phone_input"),
       )
 
@@ -335,59 +447,99 @@ fun VpnEditorSheet(
         },
         label = { Text("Usuario o cuenta del cliente") },
         placeholder = { Text("Ej. sofia_01") },
+        leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) },
         singleLine = true,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth().testTag("vpn_username_input"),
       )
 
       Text(
         text = "Tipo de cliente",
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontWeight = FontWeight.Bold,
+        color = DarkTextPrimary,
       )
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         val defaultIndStr =
           VpnAccount.DEFAULT_INDIVIDUAL_FEE.toBigDecimal().stripTrailingZeros().toPlainString()
         val defaultGrpStr =
           VpnAccount.DEFAULT_GROUP_FEE.toBigDecimal().stripTrailingZeros().toPlainString()
-        FilterChip(
-          selected = clientSegment == VpnAccount.SEGMENT_INDIVIDUAL,
+        val isIndividual = clientSegment == VpnAccount.SEGMENT_INDIVIDUAL
+        val isGroup = clientSegment == VpnAccount.SEGMENT_GROUP
+
+        Surface(
           onClick = {
             clientSegment = VpnAccount.SEGMENT_INDIVIDUAL
             if (amountText.isBlank() || amountText == defaultGrpStr) {
               amountText = defaultIndStr
             }
           },
-          leadingIcon = {
+          shape = RoundedCornerShape(12.dp),
+          color = if (isIndividual) ArgSolContainerDark else ArgNightBg,
+          border = BorderStroke(1.dp, if (isIndividual) ArgSolBorder else ArgNightBorder),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vpn_segment_individual"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
             Icon(
               imageVector = Icons.Filled.Person,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              tint = if (isIndividual) ArgSolGold else ArgCelesteBright,
+              modifier = Modifier.size(18.dp),
             )
-          },
-          label = { Text("Individual · $8.000") },
-          modifier = Modifier.weight(1f).testTag("vpn_segment_individual"),
-        )
-        FilterChip(
-          selected = clientSegment == VpnAccount.SEGMENT_GROUP,
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+              text = "Individual · $8.000",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = if (isIndividual) FontWeight.Bold else FontWeight.Medium,
+              color = if (isIndividual) Color(0xFFFFF4CC) else DarkTextPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+
+        Surface(
           onClick = {
             clientSegment = VpnAccount.SEGMENT_GROUP
             if (amountText.isBlank() || amountText == defaultIndStr) {
               amountText = defaultGrpStr
             }
           },
-          leadingIcon = {
+          shape = RoundedCornerShape(12.dp),
+          color = if (isGroup) ArgSolContainerDark else ArgNightBg,
+          border = BorderStroke(1.dp, if (isGroup) ArgSolBorder else ArgNightBorder),
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("vpn_segment_group"),
+        ) {
+          Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
             Icon(
               imageVector = Icons.Filled.Groups,
               contentDescription = null,
-              modifier = Modifier.size(16.dp),
+              tint = if (isGroup) ArgSolGold else ArgCelesteBright,
+              modifier = Modifier.size(18.dp),
             )
-          },
-          label = { Text("Grupo · $4.000") },
-          modifier = Modifier.weight(1f).testTag("vpn_segment_group"),
-        )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(
+              text = "Grupo · $4.000",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = if (isGroup) FontWeight.Bold else FontWeight.Medium,
+              color = if (isGroup) Color(0xFFFFF4CC) else DarkTextPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
       }
 
       val clientPlans =
@@ -400,22 +552,25 @@ fun VpnEditorSheet(
         Text(
           text = "Planes guardados",
           style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
         )
         TextButton(
           onClick = onManagePlans,
           modifier = Modifier.testTag("vpn_editor_manage_plans_button"),
         ) {
-          Text(if (clientPlans.isEmpty()) "+ Crear planes" else "Gestionar")
+          Text(
+            text = if (clientPlans.isEmpty()) "+ Crear planes" else "Gestionar",
+            color = ArgCelesteBright,
+            fontWeight = FontWeight.SemiBold,
+          )
         }
       }
       if (clientPlans.isNotEmpty()) {
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           clientPlans.forEach { plan ->
-            AssistChip(
+            val matches = planName.equals(plan.name, ignoreCase = true)
+            Surface(
               onClick = {
                 planName = plan.name
                 amountText =
@@ -427,20 +582,45 @@ fun VpnEditorSheet(
                   )
                 validationError = null
               },
-              leadingIcon = {
-                Icon(
-                  imageVector = Icons.Filled.LocalOffer,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp),
-                )
-              },
-              label = {
-                Text(
-                  "${plan.name} · ${Formatters.formatCurrency(plan.price)} (${plan.durationDays}d)"
-                )
-              },
-              modifier = Modifier.testTag("vpn_plan_chip_${plan.id}"),
-            )
+              shape = RoundedCornerShape(12.dp),
+              color = Color(0xFF041427),
+              border = BorderStroke(1.dp, if (matches) ArgCelesteBright else ArgNightBorder),
+              modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("vpn_plan_chip_${plan.id}"),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.LocalOffer,
+                    contentDescription = null,
+                    tint = ArgCelesteBright,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Text(
+                    text = "${plan.name} · ${Formatters.formatCurrency(plan.price)} (${plan.durationDays}d)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = DarkTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                if (matches) {
+                  Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = ArgCelesteBright,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+              }
+            }
           }
         }
       }
@@ -455,6 +635,8 @@ fun VpnEditorSheet(
           label = { Text("Monto a cobrar ($)") },
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.weight(1f).testTag("vpn_amount_input"),
         )
         OutlinedTextField(
@@ -462,6 +644,8 @@ fun VpnEditorSheet(
           onValueChange = { planName = it.take(60) },
           label = { Text("Servicio / Plan") },
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.weight(1f),
         )
       }
@@ -473,108 +657,162 @@ fun VpnEditorSheet(
         label = { Text("Fecha de vencimiento") },
         trailingIcon = {
           IconButton(onClick = { showDatePicker = true }) {
-            Icon(Icons.Filled.CalendarMonth, contentDescription = "Elegir vencimiento")
+            Icon(
+              Icons.Filled.CalendarMonth,
+              contentDescription = "Elegir vencimiento",
+              tint = ArgCelesteBright,
+            )
           }
         },
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth(),
       )
 
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-          selected = false,
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        MalvinasGoldPillChip(
+          label = "Mañana",
+          selected = Formatters.daysUntilLocalDay(expirationMillis) == 1,
           onClick = { expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 1) },
-          label = { Text("Mañana") },
+          modifier = Modifier.weight(1f),
         )
-        FilterChip(
-          selected = false,
+        MalvinasGoldPillChip(
+          label = "+7 días",
+          selected = Formatters.daysUntilLocalDay(expirationMillis) == 7,
           onClick = { expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 7) },
-          label = { Text("+7 días") },
+          modifier = Modifier.weight(1f),
         )
-        FilterChip(
-          selected = false,
+        MalvinasGoldPillChip(
+          label = "+30 días",
+          selected = Formatters.daysUntilLocalDay(expirationMillis) == 30,
           onClick = { expirationMillis = Formatters.addDaysLocalNoon(System.currentTimeMillis(), 30) },
-          label = { Text("+30 días") },
+          modifier = Modifier.weight(1f),
         )
       }
 
-      Row(
+      Surface(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF041427),
+        border = BorderStroke(1.dp, ArgNightBorder),
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text("Notificar 1 día antes", style = MaterialTheme.typography.bodyLarge)
-          Text(
-            "Recibirás un recordatorio automático el día previo al vencimiento",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        Switch(
-          checked = notifyOneDayBefore,
-          onCheckedChange = { notifyOneDayBefore = it },
-          modifier = Modifier.testTag("vpn_notify_switch"),
-        )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text("Ciclo actual pagado", style = MaterialTheme.typography.bodyLarge)
-        Switch(
-          checked = isPaid,
-          onCheckedChange = { checked ->
-            isPaid = checked
-            if (checked) hasPaymentPromise = false
-          },
-          modifier = Modifier.testTag("vpn_paid_switch"),
-        )
-      }
-
-      if (!isPaid) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text("Promesa de pago", style = MaterialTheme.typography.bodyLarge)
-            Text(
-              "Te avisamos exactamente el día acordado para cobrar",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+              Text(
+                "Notificar 1 día antes",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = DarkTextPrimary,
+              )
+              Text(
+                "Recibirás un recordatorio automático el día previo al vencimiento",
+                style = MaterialTheme.typography.bodySmall,
+                color = DarkTextSecondary,
+              )
+            }
+            Switch(
+              checked = notifyOneDayBefore,
+              onCheckedChange = { notifyOneDayBefore = it },
+              colors = MalvinasStyles.switchColors(),
+              modifier = Modifier.testTag("vpn_notify_switch"),
             )
           }
-          Switch(
-            checked = hasPaymentPromise,
-            onCheckedChange = { hasPaymentPromise = it },
-            modifier = Modifier.testTag("vpn_promise_switch"),
-          )
-        }
 
-        if (hasPaymentPromise) {
-          OutlinedTextField(
-            value = Formatters.formatDate(promiseMillis),
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Fecha prometida") },
-            trailingIcon = {
-              IconButton(onClick = { showPromiseDatePicker = true }) {
-                Icon(Icons.Filled.CalendarMonth, contentDescription = "Elegir fecha de promesa")
+          MalvinasSubtleDivider()
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              "Ciclo actual pagado",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = DarkTextPrimary,
+            )
+            Switch(
+              checked = isPaid,
+              onCheckedChange = { checked ->
+                isPaid = checked
+                if (checked) hasPaymentPromise = false
+              },
+              colors = MalvinasStyles.switchColors(),
+              modifier = Modifier.testTag("vpn_paid_switch"),
+            )
+          }
+
+          if (!isPaid) {
+            MalvinasSubtleDivider()
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(
+                  "Promesa de pago",
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = DarkTextPrimary,
+                )
+                Text(
+                  "Te avisamos exactamente el día acordado para cobrar",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = DarkTextSecondary,
+                )
               }
-            },
-            modifier = Modifier.fillMaxWidth(),
-          )
-          OutlinedTextField(
-            value = promiseNote,
-            onValueChange = { promiseNote = it.take(160) },
-            label = { Text("Nota de promesa (opcional)") },
-            placeholder = { Text("Ej. Paga el 20 al mediodía") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-          )
+              Switch(
+                checked = hasPaymentPromise,
+                onCheckedChange = { hasPaymentPromise = it },
+                colors = MalvinasStyles.switchColors(),
+                modifier = Modifier.testTag("vpn_promise_switch"),
+              )
+            }
+
+            if (hasPaymentPromise) {
+              OutlinedTextField(
+                value = Formatters.formatDate(promiseMillis),
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Fecha prometida") },
+                trailingIcon = {
+                  IconButton(onClick = { showPromiseDatePicker = true }) {
+                    Icon(
+                      Icons.Filled.CalendarMonth,
+                      contentDescription = "Elegir fecha de promesa",
+                      tint = ArgCelesteBright,
+                    )
+                  }
+                },
+                shape = MalvinasStyles.FieldShape,
+                colors = MalvinasStyles.textFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+              )
+              OutlinedTextField(
+                value = promiseNote,
+                onValueChange = { promiseNote = it.take(160) },
+                label = { Text("Nota de promesa (opcional)") },
+                placeholder = { Text("Ej. Paga el 20 al mediodía") },
+                singleLine = true,
+                shape = MalvinasStyles.FieldShape,
+                colors = MalvinasStyles.textFieldColors(),
+                modifier = Modifier.fillMaxWidth(),
+              )
+            }
+          }
         }
       }
 
@@ -585,7 +823,8 @@ fun VpnEditorSheet(
         Text(
           text = "Etiqueta rápida (opcional)",
           style = MaterialTheme.typography.labelLarge,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
         )
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -593,17 +832,11 @@ fun VpnEditorSheet(
         ) {
           VpnAccount.PRESET_TAGS.forEach { preset ->
             val selected = statusTag.equals(preset, ignoreCase = true)
-            FilterChip(
+            MalvinasGoldPillChip(
+              label = preset,
               selected = selected,
+              leadingIcon = Icons.Filled.Label,
               onClick = { statusTag = if (selected) "" else preset },
-              leadingIcon = {
-                Icon(
-                  imageVector = Icons.Filled.Label,
-                  contentDescription = null,
-                  modifier = Modifier.size(15.dp),
-                )
-              },
-              label = { Text(preset) },
               modifier = Modifier.testTag("vpn_tag_chip_${preset.lowercase().replace(' ', '_')}"),
             )
           }
@@ -614,6 +847,8 @@ fun VpnEditorSheet(
           label = { Text("Etiqueta personalizada") },
           placeholder = { Text("Ej. VIP, Paga fin de mes, Prioridad") },
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           trailingIcon = {
             if (statusTag.isNotEmpty()) {
               IconButton(onClick = { statusTag = "" }) {
@@ -648,7 +883,7 @@ fun VpnEditorSheet(
 
       Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         OutlinedTextField(
           value = referredBy,
@@ -672,17 +907,20 @@ fun VpnEditorSheet(
             }
           },
           singleLine = true,
+          shape = MalvinasStyles.FieldShape,
+          colors = MalvinasStyles.textFieldColors(),
           modifier = Modifier.fillMaxWidth().testTag("vpn_referred_by_input"),
         )
         if (referrerSuggestions.isNotEmpty()) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             referrerSuggestions.forEach { candidate ->
-              AssistChip(
+              MalvinasGoldPillChip(
+                label = candidate.clientName,
+                selected = false,
                 onClick = { referredBy = candidate.clientName },
-                label = { Text(candidate.clientName) },
                 modifier = Modifier.testTag("vpn_referrer_chip_${candidate.id}"),
               )
             }
@@ -695,13 +933,15 @@ fun VpnEditorSheet(
         onValueChange = { notes = it.take(300) },
         label = { Text("Notas (opcional)") },
         maxLines = 2,
+        shape = MalvinasStyles.FieldShape,
+        colors = MalvinasStyles.textFieldColors(),
         modifier = Modifier.fillMaxWidth(),
       )
 
       if (validationError != null) {
         Text(
           text = validationError!!,
-          color = MaterialTheme.colorScheme.error,
+          color = CoralExpense,
           style = MaterialTheme.typography.bodySmall,
         )
       }
@@ -711,10 +951,13 @@ fun VpnEditorSheet(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-          Text("Cancelar")
-        }
-        Button(
+        MalvinasOutlinedCyanButton(
+          text = "Cancelar",
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f),
+        )
+        MalvinasCyanButton(
+          text = "Guardar",
           onClick = {
             val amount = amountText.toDoubleOrNull()
             when {
@@ -742,9 +985,7 @@ fun VpnEditorSheet(
             }
           },
           modifier = Modifier.weight(1f).testTag("vpn_save_button"),
-        ) {
-          Text("Guardar")
-        }
+        )
       }
     }
   }
@@ -802,11 +1043,11 @@ internal fun LocalDatePickerModal(
           }
         }
       ) {
-        Text("Aceptar")
+        Text("Aceptar", color = ArgCelesteBright, fontWeight = FontWeight.Bold)
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancelar") }
+      TextButton(onClick = onDismiss) { Text("Cancelar", color = DarkTextSecondary) }
     },
   ) {
     DatePicker(state = datePickerState)

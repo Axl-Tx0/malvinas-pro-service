@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -87,6 +89,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +97,28 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.model.VpnAccount
+import com.example.ui.components.MalvinasGoldPillChip
+import com.example.ui.components.MalvinasStyles
+import com.example.ui.components.MalvinasWhatsAppButton
+import com.example.ui.theme.ArgCelesteBright
+import com.example.ui.theme.ArgCelesteContainerDark
+import com.example.ui.theme.ArgNightBg
+import com.example.ui.theme.ArgNightBorder
+import com.example.ui.theme.ArgNightOutlineVariant
+import com.example.ui.theme.ArgNightSurface
+import com.example.ui.theme.ArgNightSurfaceVariant
+import com.example.ui.theme.ArgSolBorder
+import com.example.ui.theme.ArgSolContainerDark
+import com.example.ui.theme.ArgSolGold
+import com.example.ui.theme.CoralContainerDark
+import com.example.ui.theme.CoralExpense
+import com.example.ui.theme.DarkTextOnCyan
+import com.example.ui.theme.DarkTextPrimary
+import com.example.ui.theme.DarkTextSecondary
+import com.example.ui.theme.EmeraldBadgeFill
+import com.example.ui.theme.EmeraldButtonFill
+import com.example.ui.theme.EmeraldContainerDark
+import com.example.ui.theme.EmeraldIncome
 import com.example.ui.viewmodel.DashboardData
 import com.example.util.Formatters
 import kotlin.math.abs
@@ -148,13 +173,13 @@ private data class VpnCardUiModel(
   val phoneDigits: String,
 )
 
-private val VpnCardShape = RoundedCornerShape(16.dp)
+private val VpnCardShape = RoundedCornerShape(18.dp)
 private val VpnSearchShape = RoundedCornerShape(14.dp)
-private val VpnActionShape = RoundedCornerShape(10.dp)
-private val VpnBadgeShape = RoundedCornerShape(8.dp)
+private val VpnActionShape = RoundedCornerShape(12.dp)
+private val VpnBadgeShape = RoundedCornerShape(50)
 private val VpnTagShape = RoundedCornerShape(999.dp)
-private val VpnCompactButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-private val VpnToolbarButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+private val VpnCompactButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+private val VpnToolbarButtonPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
 
 internal fun buildVpnSearchBlob(vpn: VpnAccount): String =
   Formatters.normalizeForSearch(
@@ -428,12 +453,38 @@ fun VpnScreen(
       else activeIndexedVpns.map { it.vpn }.filter { it.id in selectedBatchIds }
     }
 
-  Column(modifier = modifier.fillMaxSize()) {
-    // Pinned search bar + compact sort/view/CSV toolbar outside LazyColumn so scrolling stays silky smooth.
+  Column(modifier = modifier.fillMaxSize().background(ArgNightBg)) {
+    // Pinned header + search bar + compact sort/view/CSV toolbar
     Column(
       modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Clientes",
+          style = MaterialTheme.typography.headlineMedium,
+          fontWeight = FontWeight.Bold,
+          color = DarkTextPrimary,
+        )
+        Surface(
+          shape = RoundedCornerShape(50),
+          color = Color(0xFF062038),
+          border = BorderStroke(1.dp, ArgNightBorder),
+        ) {
+          Text(
+            text = "${activeIndexedVpns.size}",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = DarkTextPrimary,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+          )
+        }
+      }
+
       OutlinedTextField(
         value = searchQuery,
         onValueChange = { if (it.length <= 80) searchQuery = it },
@@ -443,7 +494,7 @@ fun VpnScreen(
           Icon(
             imageVector = Icons.Filled.Search,
             contentDescription = "Buscar cliente",
-            tint = MaterialTheme.colorScheme.primary,
+            tint = ArgCelesteBright,
           )
         },
         trailingIcon = {
@@ -455,12 +506,14 @@ fun VpnScreen(
               Icon(
                 imageVector = Icons.Filled.Close,
                 contentDescription = "Limpiar búsqueda",
+                tint = DarkTextSecondary,
               )
             }
           }
         },
         singleLine = true,
         shape = VpnSearchShape,
+        colors = MalvinasStyles.textFieldColors(),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
       )
@@ -854,44 +907,53 @@ fun VpnScreen(
           val timingLabel = if (nextPromise.promiseDays == 0) "hoy ($promiseDate)" else "el $promiseDate"
           Card(
             modifier = Modifier.fillMaxWidth().testTag("urgent_promises_banner"),
-            colors =
-              CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-              ),
+            colors = CardDefaults.cardColors(containerColor = ArgSolContainerDark),
+            border = BorderStroke(1.dp, ArgSolBorder),
             shape = VpnCardShape,
           ) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(14.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+              Icon(
+                imageVector = Icons.Filled.NotificationsActive,
+                contentDescription = null,
+                tint = ArgSolGold,
+                modifier = Modifier.size(26.dp),
+              )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = "${urgentPromises.size} promesa(s) de pago para cobrar hoy",
+                  text = "${urgentPromises.size} promesa(s) de pago para hoy",
                   style = MaterialTheme.typography.titleSmall,
-                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  fontWeight = FontWeight.Bold,
+                  color = Color(0xFFFFF8DC),
                 )
                 Text(
-                  text = "${nextPromise.vpn.clientName} (${nextPromise.formattedAmount}) · $timingLabel",
+                  text = "${nextPromise.vpn.clientName} · ${nextPromise.formattedAmount} · $timingLabel",
                   style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  color = Color(0xFFFFE599),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
               Button(
                 onClick = { onSendWhatsApp(nextPromise.vpn) },
+                shape = RoundedCornerShape(50),
                 colors =
                   ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = MaterialTheme.colorScheme.onSecondary,
+                    containerColor = ArgSolGold,
+                    contentColor = Color(0xFF1F1600),
                   ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
               ) {
                 Icon(
                   imageVector = Icons.AutoMirrored.Filled.Send,
                   contentDescription = null,
                   modifier = Modifier.size(16.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Cobrar")
+                Spacer(modifier = Modifier.width(5.dp))
+                Text("Cobrar", fontWeight = FontWeight.Bold)
               }
             }
           }
@@ -957,22 +1019,24 @@ fun VpnScreen(
               onClick = onOpenGroupBroadcast,
               modifier = Modifier.testTag("vpn_open_group_broadcast_button"),
               shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, ArgSolBorder.copy(alpha = 0.7f)),
               contentPadding = VpnCompactButtonPadding,
               colors =
                 ButtonDefaults.filledTonalButtonColors(
-                  containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                  contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                  containerColor = ArgSolContainerDark,
+                  contentColor = Color(0xFFFFF4CC),
                 ),
             ) {
               Icon(
                 imageVector = Icons.Filled.Groups,
                 contentDescription = null,
+                tint = Color(0xFFFFE599),
                 modifier = Modifier.size(18.dp),
               )
               Spacer(modifier = Modifier.width(6.dp))
               Text(
                 text = "Grupo",
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
               )
             }
@@ -981,16 +1045,18 @@ fun VpnScreen(
               onClick = onOpenReferrals,
               modifier = Modifier.testTag("vpn_open_referrals_button"),
               shape = RoundedCornerShape(12.dp),
+              border = BorderStroke(1.dp, EmeraldIncome.copy(alpha = 0.65f)),
               contentPadding = VpnCompactButtonPadding,
               colors =
                 ButtonDefaults.filledTonalButtonColors(
-                  containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                  contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                  containerColor = EmeraldButtonFill,
+                  contentColor = Color.White,
                 ),
             ) {
               Icon(
                 imageVector = Icons.Filled.EmojiEvents,
                 contentDescription = null,
+                tint = Color.White,
                 modifier = Modifier.size(18.dp),
               )
               Spacer(modifier = Modifier.width(6.dp))
@@ -998,7 +1064,7 @@ fun VpnScreen(
                 text =
                   if (data.summary.vpnReferredCount > 0) "Referidos (${data.summary.vpnReferredCount})"
                   else "Referidos",
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
               )
             }
@@ -1008,22 +1074,24 @@ fun VpnScreen(
                 onClick = onOpenQuickCollection,
                 modifier = Modifier.testTag("vpn_open_quick_collection_button"),
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, ArgCelesteBright.copy(alpha = 0.45f)),
                 contentPadding = VpnCompactButtonPadding,
                 colors =
                   ButtonDefaults.filledTonalButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = ArgCelesteContainerDark,
+                    contentColor = DarkTextPrimary,
                   ),
               ) {
                 Icon(
                   imageVector = Icons.Filled.RocketLaunch,
                   contentDescription = null,
+                  tint = ArgCelesteBright,
                   modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                   text = "Cobranza (${data.summary.vpnUnpaidCount})",
-                  fontWeight = FontWeight.SemiBold,
+                  fontWeight = FontWeight.Bold,
                   maxLines = 1,
                 )
               }
@@ -1044,15 +1112,12 @@ fun VpnScreen(
                 },
                 modifier = Modifier.testTag("vpn_toggle_batch_mode_button"),
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, if (isBatchMode) ArgCelesteBright else ArgNightBorder),
                 contentPadding = VpnCompactButtonPadding,
                 colors =
                   ButtonDefaults.filledTonalButtonColors(
-                    containerColor =
-                      if (isBatchMode) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor =
-                      if (isBatchMode) MaterialTheme.colorScheme.onPrimary
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                    containerColor = if (isBatchMode) ArgCelesteBright else ArgNightSurface,
+                    contentColor = if (isBatchMode) DarkTextOnCyan else DarkTextPrimary,
                   ),
               ) {
                 Icon(
@@ -1072,17 +1137,20 @@ fun VpnScreen(
                 onClick = { onOpenBulkPriceUpdate(emptySet()) },
                 modifier = Modifier.testTag("vpn_open_bulk_price_button"),
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, ArgNightBorder),
                 contentPadding = VpnCompactButtonPadding,
               ) {
                 Icon(
                   imageVector = Icons.Filled.PriceChange,
                   contentDescription = null,
+                  tint = ArgCelesteBright,
                   modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                   text = "Precios",
                   fontWeight = FontWeight.SemiBold,
+                  color = DarkTextPrimary,
                   maxLines = 1,
                 )
               }
@@ -1099,36 +1167,24 @@ fun VpnScreen(
           val totalActive = activeIndexedVpns.size
           val groupCount = data.summary.vpnGroupCount
           val individualCount = data.summary.vpnIndividualCount
-          FilterChip(
+          MalvinasGoldPillChip(
+            label = "Todos ($totalActive)",
             selected = selectedSegment == VpnSegmentFilter.ALL,
             onClick = { selectedSegment = VpnSegmentFilter.ALL },
-            label = { Text("Todos ($totalActive)") },
             modifier = Modifier.testTag("vpn_segment_all"),
           )
-          FilterChip(
+          MalvinasGoldPillChip(
+            label = "Grupo ($groupCount)",
+            leadingIcon = Icons.Filled.Groups,
             selected = selectedSegment == VpnSegmentFilter.GROUP,
             onClick = { selectedSegment = VpnSegmentFilter.GROUP },
-            leadingIcon = {
-              Icon(
-                imageVector = Icons.Filled.Groups,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-            },
-            label = { Text("Grupo ($groupCount)") },
             modifier = Modifier.testTag("vpn_segment_group"),
           )
-          FilterChip(
+          MalvinasGoldPillChip(
+            label = "Individual ($individualCount)",
+            leadingIcon = Icons.Filled.Person,
             selected = selectedSegment == VpnSegmentFilter.INDIVIDUAL,
             onClick = { selectedSegment = VpnSegmentFilter.INDIVIDUAL },
-            leadingIcon = {
-              Icon(
-                imageVector = Icons.Filled.Person,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-            },
-            label = { Text("Individual ($individualCount)") },
             modifier = Modifier.testTag("vpn_segment_individual"),
           )
         }
@@ -1155,7 +1211,8 @@ fun VpnScreen(
                   "${filter.label} (${data.summary.vpnArchivedCount})"
                 else -> filter.label
               }
-            FilterChip(
+            MalvinasGoldPillChip(
+              label = label,
               selected = selectedFilter == filter,
               onClick = {
                 selectedFilter = filter
@@ -1164,7 +1221,6 @@ fun VpnScreen(
                   selectedBatchIds = emptySet()
                 }
               },
-              label = { Text(label) },
               modifier = Modifier.testTag("vpn_filter_${filter.name.lowercase()}"),
             )
           }
@@ -1730,7 +1786,7 @@ private fun VpnAccountCard(
         }
         IconButton(
           onClick = { onClearPromise(vpn) },
-          modifier = Modifier.size(36.dp).testTag("vpn_clear_promise_${vpn.id}"),
+          modifier = Modifier.size(48.dp).testTag("vpn_clear_promise_${vpn.id}"),
         ) {
           Icon(
             imageVector = Icons.Filled.Close,
@@ -1793,8 +1849,13 @@ private fun VpnAccountCard(
         ) {
           Button(
             onClick = { onRenew30Days(vpn) },
-            modifier = Modifier.weight(1.1f).testTag("vpn_renew_button_${vpn.id}"),
-            shape = VpnActionShape,
+            modifier = Modifier.weight(1.08f).heightIn(min = 48.dp).testTag("vpn_renew_button_${vpn.id}"),
+            shape = RoundedCornerShape(50),
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = ArgCelesteBright,
+                contentColor = DarkTextOnCyan,
+              ),
             contentPadding = VpnCompactButtonPadding,
           ) {
             Icon(
@@ -1803,28 +1864,17 @@ private fun VpnAccountCard(
               modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Cobrar +${defaultVpnDays}d", maxLines = 1)
+            Text("Cobrar +${defaultVpnDays}d", maxLines = 1, fontWeight = FontWeight.Bold)
           }
 
-          FilledTonalButton(
+          MalvinasWhatsAppButton(
+            text = "WhatsApp",
+            leadingIcon = Icons.AutoMirrored.Filled.Send,
             onClick = { onSendWhatsApp(vpn) },
+            shape = RoundedCornerShape(50),
+            minHeight = 48.dp,
             modifier = Modifier.weight(0.95f).testTag("vpn_whatsapp_button_${vpn.id}"),
-            shape = VpnActionShape,
-            contentPadding = VpnCompactButtonPadding,
-            colors =
-              ButtonDefaults.filledTonalButtonColors(
-                containerColor = colorScheme.tertiaryContainer,
-                contentColor = colorScheme.onTertiaryContainer,
-              ),
-          ) {
-            Icon(
-              imageVector = Icons.AutoMirrored.Filled.Send,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text("WhatsApp", maxLines = 1, overflow = TextOverflow.Ellipsis)
-          }
+          )
 
           IconButton(
             onClick = { onSendPaymentInfo(vpn) },
@@ -1833,7 +1883,7 @@ private fun VpnAccountCard(
             Icon(
               imageVector = Icons.Filled.AccountBalance,
               contentDescription = "Enviar datos de usuario y cobro (Alias / CBU)",
-              tint = colorScheme.primary,
+              tint = ArgCelesteBright,
             )
           }
 
